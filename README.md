@@ -327,6 +327,19 @@ full hearts on a level-up, and Eevee becomes Espeon that way by day and Umbreon 
 Mime Jr. and Bonsly need to know Mimic, and Mantyke needs a Remoraid in your party. A
 cancelled one waits for the next level-up that meets its needs.
 
+Each mon is male or female, by its species' share of females in the games: 1 Charmander
+in 8 is female, every Chansey is, and Magnemite, Staryu, Ditto, and most legendaries have
+no sex. A wild mon's sex is drawn when it shows up and stays with it once caught, and a
+mon you start raising gets one the same way. Its mark, ♂ or ♀, follows its name when a
+wild mon appears, in `/pokemon stats`, `/pokemon box`, and `/pokemon party`, and sits over
+its level in the band when there's a row to spare. A species with a sprite for a sex,
+like Pikachu or Heracross, shows the one for the mon's sex, so a female Pikachu is
+`pikachu_female` in your box. A mon keeps its sex when it evolves, and evolves into its
+sex's sprite when there's one, like a female Bayleef into a female Meganium or a male
+Wynaut into a male Wobbuffet. Mons raised before sexes came get one at the first session
+after the update, drawn the same way, or the one their sprite shows: `pikachu` is male
+and `pikachu_female` female.
+
 Items come from wild mons you knock out, and `/pokemon bag` lists them. The first time
 the bag is made, every stone or trade mon already in your box gets one of the item it
 needs, so none is left stranded, and Eevee gets one of each of its stones.
@@ -525,7 +538,8 @@ To call a wild mon without waiting, turn on debug mode:
 3. Run `/reload-plugins`.
 
 Then `/pokemon wild`, `/pokemon wild <mon>`, or `/pokemon wild <mon> shiny` calls one in
-without waiting for the shared timer. `/pokemon kill` faints the mon on show, or loses it for good
+without waiting for the shared timer. `male` or `female` after the mon asks for that sex,
+when its species has it. `/pokemon kill` faints the mon on show, or loses it for good
 with nuzlocke on. Without debug, `wild` and `kill` reply as unknown options.
 
 <details>
@@ -538,7 +552,8 @@ To try a mon without changing the repo, `/pokemon new <mon>` fetches it at runti
 3. Give it a moveset in `MOVES` in `hooks/moves.js`. Every mon needs at least one move.
 4. If it evolves, add it to `hooks/evolutions.js`. If its name isn't just the key capitalized, add it to `hooks/names.js`.
 5. Mark its eyes on every frame in `EYES` in `hooks/eyes.js` (required for gen 1), and check them asleep with `node scripts/preview-sleep.mjs <mon>`.
-6. Run `node scripts/check-data.mjs`, then `/reload-plugins`.
+6. If its species is genderless or not half female, add it to the lists in `hooks/genders.js`. A sprite for one sex goes in `BASE_FORM` as `<key>_female` or `<key>_male`, and a mon of that sex shows it.
+7. Run `node scripts/check-data.mjs`, then `/reload-plugins`.
 
 </details>
 
@@ -593,6 +608,7 @@ claude --plugin-dir .                            # live-reloading session
 | `hooks/party.js` | The Poké Balls of running subagents |
 | `hooks/crew.js` | The party mons out of those balls: lanes, strolling, coming out, and going back in |
 | `hooks/dex.js` | The Pokédex, and how rare each mon is in the wild |
+| `hooks/genders.js` | Each species' share of females, a mon's sex, its mark, and the sprite it shows for it |
 | `hooks/wild.js` | A wild mon's visit: walking in, battle, throws, and fleeing |
 | `hooks/zoom.js` | Shrinks the band to its size and to fit a short pane |
 | `hooks/png.js` | Encodes the small band's frames as PNGs for terminals that draw images |

@@ -1,5 +1,6 @@
 import { BABIES, BASE_FORM, evolutionsOf, preEvolutionOf, startLevel } from './evolutions.js'
 import { SHINYLESS } from './frames.js'
+import { hasSexSprites, randomSex, sexedSprite } from './genders.js'
 
 // The Pokédex through gen 5 and how often each mon turns up in the wild. NATIONAL lists
 // the sprite keys in national dex order, with null for a species vscode-pokemon has no
@@ -123,7 +124,8 @@ export const TIERS = {
 const STAGE_TIERS = ['common', 'uncommon', 'rare']
 const SHINY_ODDS = 1 / 128
 export const THRIVING_SHINY_ODDS = 1 / 64
-// Each species' other sprites, the forms and genders a wild one may turn up as
+// Each species' other sprites, the forms a wild one may turn up as. A species with a
+// sprite for a sex shows the one for its sex instead.
 const FORMS = {}
 for (const [form, base] of Object.entries(BASE_FORM)) (FORMS[base] ??= []).push(form)
 
@@ -155,7 +157,16 @@ function byTier(gens) {
   return BY_TIER.get(id)
 }
 
-// A tier by weight, a mon from it, then one of its sprites. A mon with no shiny sprite is
+// A wild key's sex, drawn by its species' share of females, and the sprite it shows as:
+// its sprite for that sex, like pikachu_female, or one of its forms, like unown_q
+function wildForm(key, random) {
+  const sex = randomSex(key, random)
+  if (hasSexSprites(key)) return { mon: sexedSprite(key, sex), sex }
+  const forms = FORMS[key] ?? []
+  return { mon: forms.length > 0 ? (forms[Math.floor(random() * (forms.length + 1))] ?? key) : key, sex }
+}
+
+// A tier by weight, a mon from it, then its sex and sprite. A mon with no shiny sprite is
 // never shiny, and one met by a thriving mon is shiny twice as often. The mon comes from
 // the generations in gens. random() returns a number in [0, 1).
 export function pickWild(random, { thriving = false, gens = GENS } = {}) {
@@ -164,10 +175,9 @@ export function pickWild(random, { thriving = false, gens = GENS } = {}) {
   const tier = Object.keys(TIERS).find((name) => (roll -= TIERS[name].weight) < 0) ?? 'common'
   const pool = byTier(gens)[tier]
   const key = pool[Math.floor(random() * pool.length)]
-  const forms = FORMS[key] ?? []
-  const mon = forms.length > 0 ? (forms[Math.floor(random() * (forms.length + 1))] ?? key) : key
+  const { mon, sex } = wildForm(key, random)
   const variant = !SHINYLESS.has(mon) && random() < (thriving ? THRIVING_SHINY_ODDS : SHINY_ODDS) ? 'shiny' : 'default'
-  return { mon, variant, key, tier, level: startLevel(mon) }
+  return { mon, sex, variant, key, tier, level: startLevel(mon) }
 }
 
 // Two marks of one mon as one: the earliest time for each of seen and caught, and shiny

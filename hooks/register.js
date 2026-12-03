@@ -11,8 +11,9 @@ import { CREW_SIZE, crewThinking, crewToolEnds, crewToolStarts, isOut, joinCrew 
 import { CUSTOM_PREFIX, fetchMon } from './custom.js'
 import { DEX, dexKey, FIRST_GEN, GENS, genOf, isCaught, mergedDexEntry, pickWild, tierOf, wildGensOf } from './dex.js'
 import { catchCommand, foeMoves, roarCommand, runawayFoe, wildMoves, wildName } from './encounter.js'
-import { evolutionsOf, isPlainLevel, levelUpEvolutionOf, startLevel, timeOfDay, unmetOf } from './evolutions.js'
+import { isPlainLevel, levelUpEvolutionOf, startLevel, timeOfDay, unmetOf } from './evolutions.js'
 import { SPRITES } from './frames.js'
+import { femaleEighthsOf, SEXES, sexedSprite, sexFor } from './genders.js'
 import {
   addedTo, bagOf, bagText, dropOf, findItem, itemName, ITEMS, itemsFor, LONG_TURN_CANDY_ODDS, migratedBag, RARE_CANDY, takenFrom,
 } from './items.js'
@@ -27,8 +28,8 @@ import {
 } from './paint.js'
 import { joinParty } from './party.js'
 import {
-  conditionOf, downReply, fullNameOf, goneLine, HEAL_MS, healingReply, levelOf, nameOf, revivedMeters,
-  settleHeal, xpOf,
+  conditionOf, downReply, fullNameOf, goneLine, HEAL_MS, healingReply, lacksSex, levelOf, nameOf, ownEvolutionsOf, revivedMeters,
+  settleHeal, sexedRecord, sexOf, xpOf,
 } from './records.js'
 import { addCustom, MONS, VARIANTS } from './sprites.js'
 import { S } from './state.js'
@@ -100,7 +101,9 @@ const GONE_WAITS = [...DOWN_WAITS, ...VARIANTS, 'nickname']
 
 // Play the evolve effect with the evolved mon swapped in, in a band grown to fit both.
 // The items it spends, if any, leave the bag once the evolution is done.
-function startEvolution($, into, items = []) {
+function startEvolution($, entryInto, items = []) {
+  // The sex carries over, so a female Bayleef's Meganium is meganium_female
+  const into = sexedSprite(entryInto, sexOf(S.mon))
   $.ui.toast('What? ' + nameOf(S.mon) + ' is evolving!')
   startAttack({ effect: 'evolve', color: S.ink.silhouette })
   S.attack.swap = into
@@ -173,6 +176,7 @@ async function evolveNeeds($, name) {
   return {
     level: levelOf(name),
     happy: !S.needsOn || filledIcons('happiness', name) === STAT_ICONS,
+    sex: sexOf(name),
     time: timeOfDay(S.nowMs),
     moves: movesOf(name).map((move) => move.name),
     party,
@@ -195,7 +199,7 @@ async function levelUpEvolution($) {
 // level waits for a level-up that meets them. Several ways and none named get a list.
 async function evolveCommand($, wanted) {
   const name = nameOf(S.mon)
-  const entries = evolutionsOf(S.mon)
+  const entries = ownEvolutionsOf(S.mon)
   if (entries.length === 0) return { text: name + ' doesn\'t evolve.' }
   if (S.attack || S.food) return { text: name + ' is busy right now.' }
   const picked = wanted ? entries.filter((entry) => moveKey(entry.into) === moveKey(wanted)) : entries
@@ -337,7 +341,8 @@ async function caughtFoe($, caught) {
     $.ui.toast('Gotcha! ' + name + ' was caught! ' + name + ' is already in your box, so it\'s marked in your Pokédex.')
     return
   }
-  S.stats[species] = { xp: xpAt(startLevel(species)), caught: true, ...(species === S.mon ? {} : { parked: true }) }
+  const sex = caught.sex ?? sexFor(species)
+  S.stats[species] = { xp: xpAt(startLevel(species)), caught: true, ...(sex ? { sex } : {}), ...(species === S.mon ? {} : { parked: true }) }
   await saveRecords($, [species])
   $.ui.toast('Gotcha! ' + name + ' was caught! It joined your box.')
 }
@@ -491,24 +496,35 @@ async function metRunaway($, name) {
   await saveRecords($, [name])
 }
 
-// The hidden debug spawn, /pokemon wild [<mon>] [shiny]. Null when debug is off, so it
-// reads as an unknown option. A mon that ran away comes as itself.
+// The hidden debug spawn, /pokemon wild [<mon>] [shiny] [male|female]. Null when debug is
+// off, so it reads as an unknown option. A mon that ran away comes as itself, and a sex
+// its species can't have is left out.
 async function wildCommand($, rest) {
   if ((await $.store.get('debug')) !== true) return null
   const words = rest.split(/\s+/).filter(Boolean)
-  const name = words.find((word) => word !== 'shiny')
+  const name = words.find((word) => word !== 'shiny' && !SEXES.includes(word))
   if (name && !MONS.includes(name)) return { text: 'Unknown mon "' + name + '". See /pokemon list for every mon.' }
   if (S.wild) return { text: 'A wild ' + displayName(S.wild.mon) + ' is already here.' }
   if (isTuckedIn()) return { text: nameOf(S.mon) + ' is asleep.' }
   if (isDown()) return downReply()
   if (name) await freshen($, [name])
   const own = name && hasRunAway(name) ? runawayFoe(name) : null
-  const pick = own ?? (name ? { mon: name, variant: 'default', key: dexKey(name), tier: tierOf(name), level: startLevel(name) } : pickWild(Math.random, { thriving: isThriving(), gens: S.wildGens }))
+  const pick = own ?? (name ? askedWild(name, words.find((word) => SEXES.includes(word))) : pickWild(Math.random, { thriving: isThriving(), gens: S.wildGens }))
   if (words.includes('shiny')) pick.variant = 'shiny'
   if (!battleFits(pick.mon, pick.variant)) return { text: 'The band is too narrow for a wild ' + displayName(pick.mon) + '. Widen the pane and try again.' }
   S.wild = newWild(pick, Math.floor(Math.random() * 0x7fffffff))
   S.wanderTarget = null
   return { text: 'A wild ' + displayName(pick.mon) + ' is on its way.' }
+}
+
+// The debug spawn's mon, in the sex asked for when its species has it, shown as its
+// sprite for that sex
+function askedWild(name, wanted) {
+  const eighths = femaleEighthsOf(name)
+  const possible = { male: eighths !== null && eighths < 8, female: eighths !== null && eighths > 0 }
+  const sex = possible[wanted] ? wanted : sexFor(name)
+  const mon = sexedSprite(name, sex)
+  return { mon, sex, variant: 'default', key: dexKey(mon), tier: tierOf(mon), level: startLevel(mon) }
 }
 
 // The hidden debug faint, /pokemon kill. It faints the shown mon as neglect would, or
@@ -592,6 +608,7 @@ async function saveRecords($, names) {
     const merged = saved && typeof saved === 'object' ? { ...saved } : {}
     const started = names.filter((name) => S.stats[name] && !merged[name])
     for (const name of names) {
+      if (S.stats[name]) S.stats[name] = sexedRecord(name, S.stats[name])
       if (S.stats[name]) merged[name] = S.stats[name]
       else delete merged[name]
     }
@@ -609,6 +626,13 @@ async function saveRecords($, names) {
   } finally {
     statSaving -= 1
   }
+}
+
+// Records saved before mons had a sex get one now, for good: the one the sprite pins down,
+// like a female Pikachu's, or one drawn by the species' share of females
+async function sexRecords($) {
+  const unsexed = Object.keys(S.stats).filter((name) => lacksSex(name, S.stats[name]))
+  if (unsexed.length > 0) await saveRecords($, unsexed)
 }
 
 // 'mon' is the last one picked in any session, and a new session starts with it. A mon
@@ -894,7 +918,7 @@ async function useCommand($, rest) {
   if (wanted && wanted !== S.mon) return { text: 'Show ' + nameOf(wanted) + ' first with /pokemon ' + wanted + ', then use the ' + itemName(item) + '.' }
   if (isDown()) return downReply()
   // Of the evolutions the item takes part in, the first the bag has everything for
-  const uses = evolutionsOf(S.mon).filter((e) => itemsFor(e).includes(item))
+  const uses = ownEvolutionsOf(S.mon).filter((e) => itemsFor(e).includes(item))
   if (uses.length === 0) return { text: nameOf(S.mon) + ' can\'t use ' + withArticle(itemName(item)) + '.' }
   const bag = await loadBag($)
   const entry = uses.find((e) => itemsFor(e).every((key) => bag[key])) ?? uses[0]
@@ -1722,6 +1746,7 @@ export function register(on) {
     if (S.paneOn) openPane($, await $.store.get('paneColumns')).catch((err) => logOnce($, err))
     const savedStats = await $.store.get('stats')
     if (savedStats && typeof savedStats === 'object') S.stats = savedStats
+    await sexRecords($).catch((err) => logOnce($, err))
     S.nowMs = await $.clock.now()
     S.firstShown.set(S.mon, S.nowMs)
     S.ink = await themeInk($)

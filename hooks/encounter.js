@@ -4,9 +4,10 @@ import { dexKey, tierOf, TIERS } from './dex.js'
 import { bandRows, foeMiddle } from './layout.js'
 import { startAttack } from './motion.js'
 import { MOVE_FX, movesOf } from './moves.js'
+import { withSexMark } from './genders.js'
 import { displayName } from './names.js'
 import { BALL } from './party.js'
-import { levelOf, nameOf } from './records.js'
+import { levelOf, nameOf, sexOf } from './records.js'
 import { VARIANTS } from './sprites.js'
 import { S } from './state.js'
 import { isThriving } from './meters.js'
@@ -15,7 +16,7 @@ import { thrownWild } from './wild.js'
 // The wild mon on show, kept as data in wild.js, as the home mon faces it: its name, the
 // moves that reach it, the ball thrown at it, and a mon that ran away coming back as one
 
-export const wildName = () => (S.wild.variant === 'shiny' ? 'shiny wild ' : 'wild ') + displayName(S.wild.mon)
+export const wildName = () => (S.wild.variant === 'shiny' ? 'shiny wild ' : 'wild ') + withSexMark(displayName(S.wild.mon), S.wild.sex)
 
 // Throw a ball at the foe in battle. It falls from the foe's middle to the ground.
 export function catchCommand() {
@@ -57,5 +58,5 @@ const RUNAWAY_CATCH = 0.5
 export function runawayFoe(name) {
   const tier = TIER_ORDER[Math.min(TIER_ORDER.length - 1, TIER_ORDER.indexOf(tierOf(name)) + 1)]
   const variant = VARIANTS.includes(S.stats[name].ranAway.variant) ? S.stats[name].ranAway.variant : 'default'
-  return { mon: name, variant, key: dexKey(name), tier, level: levelOf(name), runaway: true, catchScale: RUNAWAY_CATCH }
+  return { mon: name, sex: sexOf(name), variant, key: dexKey(name), tier, level: levelOf(name), runaway: true, catchScale: RUNAWAY_CATCH }
 }

@@ -1,9 +1,9 @@
 import { DEX, dexKey, dexNumber, dexOf, GENS, genOf, isCaught, tierOf } from './dex.js'
-import { ANY_LEVEL, evolutionsOf, isPlainLevel } from './evolutions.js'
+import { ANY_LEVEL, isPlainLevel } from './evolutions.js'
 import { MAX_LEVEL, xpAt } from './levels.js'
 import { iconsFor, statNow } from './meters.js'
 import { displayName, withArticle } from './names.js'
-import { conditionOf, downReply, fullNameOf, goneLine, levelOf, nameOf, readyToEvolve, xpOf } from './records.js'
+import { conditionOf, downReply, fullNameOf, goneLine, levelOf, nameOf, ownEvolutionsOf, readyToEvolve, xpOf } from './records.js'
 import { MONS } from './sprites.js'
 import { S } from './state.js'
 import { hasRunAway, isDead, isDown, isFainted, isGone } from './status.js'
@@ -55,7 +55,7 @@ export function statsText(pets, feeds) {
   if (isGone(S.mon)) return goneLine(S.mon) + ' /pokemon <mon> picks another.'
   const level = levelOf(S.mon)
   const next = level < MAX_LEVEL ? ' (' + (xpAt(level + 1) - xpOf(S.mon)) + ' to Lv. ' + (level + 1) + ')' : ''
-  const evolutions = evolutionsOf(S.mon)
+  const evolutions = ownEvolutionsOf(S.mon)
   const ready = readyEvolution()
   const becomes = ready
     ? ' Ready to evolve into ' + displayName(ready) + '. /pokemon evolve lets it.'

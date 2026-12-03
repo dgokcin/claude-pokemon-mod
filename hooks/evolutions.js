@@ -11,6 +11,10 @@
 // holding an item names it in holds and spends it along with the cable. Feebas trades
 // holding a Prism Scale, as in gen 5. Magnezone, Probopass, Leafeon, and Glaceon take
 // the stones later games gave them.
+//
+// sex: 'male' or 'female' keeps an entry to a mon of that sex, like Kirlia's Gallade.
+// The mon an entry names shows as its sprite for the evolving mon's sex, so a female
+// Bayleef becomes meganium_female and a male Wynaut wobbuffet_male.
 
 const FIRST_LEVEL = 5
 // The level of an entry that any level-up brings about
@@ -309,15 +313,21 @@ for (const [from, entries] of Object.entries(EVOLUTIONS)) {
 
 const parentOf = (mon) => PARENTS.get(BASE_FORM[mon] ?? mon)
 
-export const evolutionsOf = (mon) => EVOLUTIONS[mon] ?? []
+// A mon's evolutions, for a mon of that sex when sex is given, so a female Kirlia has no
+// Gallade, and a mon with no sex none that needs one
+export function evolutionsOf(mon, sex) {
+  const entries = EVOLUTIONS[mon] ?? []
+  return sex === undefined ? entries : entries.filter((entry) => !entry.sex || entry.sex === sex)
+}
 
 export const isPlainLevel = (entry) => Boolean(entry.level && !entry.happy && !entry.time && !entry.move && !entry.mate)
 
-// The level-up evolution that needs nothing but the level
-export const levelEvolutionOf = (mon) => evolutionsOf(mon).find(isPlainLevel) ?? null
+// The level-up evolution that needs nothing but the level, for a mon of that sex
+export const levelEvolutionOf = (mon, sex) => evolutionsOf(mon, sex).find(isPlainLevel) ?? null
 
 // What an entry needs beyond its level, item, or trade that the mon lacks: any of happy,
-// time, move, and mate. has is { happy, time, moves, party }, with moves and party as names.
+// time, move, and mate. has is { happy, time, moves, party, sex }, with moves and party
+// as names.
 export function unmetOf(entry, has) {
   const unmet = []
   if (entry.happy && !has.happy) unmet.push('happy')
@@ -328,7 +338,7 @@ export function unmetOf(entry, has) {
 }
 
 // The evolution a level-up to has.level brings about, plain or with all it needs
-export const levelUpEvolutionOf = (mon, has) => evolutionsOf(mon).find((entry) => entry.level && has.level >= entry.level && unmetOf(entry, has).length === 0) ?? null
+export const levelUpEvolutionOf = (mon, has) => evolutionsOf(mon, has.sex).find((entry) => entry.level && has.level >= entry.level && unmetOf(entry, has).length === 0) ?? null
 
 export const preEvolutionOf = (mon) => parentOf(mon)?.from ?? null
 

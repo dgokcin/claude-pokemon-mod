@@ -3,8 +3,8 @@
 // Checks that the mod's tables agree with each other: every move has an effect, every
 // mon has sprites and moves, evolutions name real mons without loops, levels round-trip,
 // the generated frames match their mon's size and palette, every frame's eyes are
-// marked inside it, every mon has its eyes marked, and the Pokédex holds every mon once
-// with a known tier.
+// marked inside it, every mon has its eyes marked, the Pokédex holds every mon once
+// with a known tier, and each species has one share of females.
 //
 // node scripts/check-data.mjs
 
@@ -12,6 +12,7 @@ import { effectOf } from '../hooks/attacks.js'
 import { DEX, LEGENDARY, RARE, TIERS, dexKey, tierOf } from '../hooks/dex.js'
 import { BABIES, EVOLUTIONS, evolutionsOf } from '../hooks/evolutions.js'
 import { EYES, eyesOf } from '../hooks/eyes.js'
+import { SEX_LISTS, SEXES, sexedSprite } from '../hooks/genders.js'
 import { SHINYLESS, SPRITES } from '../hooks/frames.js'
 import { MAX_LEVEL, levelAt, xpAt } from '../hooks/levels.js'
 import { ITEMS } from '../hooks/items.js'
@@ -43,6 +44,9 @@ for (const [mon, entries] of Object.entries(EVOLUTIONS)) {
   if (!SPRITES[mon]) fail(`evolutions for ${mon}, which has no sprites`)
   for (const entry of entries) {
     if (!SPRITES[entry.into]) fail(`${mon} evolves into ${entry.into}, which has no sprites`)
+    // It lands on its sprite for the evolving mon's sex, like wobbuffet_male for a male Wynaut
+    for (const sex of SEXES) if (!SPRITES[sexedSprite(entry.into, sex)]) fail(`${mon} evolves into ${sexedSprite(entry.into, sex)}, which has no sprites`)
+    if (entry.sex !== undefined && !SEXES.includes(entry.sex)) fail(`${mon} into ${entry.into} is for unknown sex ${entry.sex}`)
     const ways = ['level', 'item', 'trade'].filter((key) => entry[key] !== undefined)
     if (ways.length !== 1) fail(`${mon} into ${entry.into} needs exactly one of level, item, or trade`)
     if (entry.level !== undefined && !(entry.level > 1 && entry.level <= MAX_LEVEL)) fail(`${mon} evolves at level ${entry.level}`)
@@ -112,6 +116,11 @@ for (const mon of [...LEGENDARY, ...RARE, ...BABIES]) if (!DEX.includes(mon)) fa
 for (const mon of BABIES) if (evolutionsOf(mon).length === 0) fail(`baby ${mon} grows into nothing`)
 for (const mon of SHINYLESS) if (!SPRITES[mon]) fail(`${mon} is shinyless but has no sprites`)
 for (const mon of DEX) if (!TIERS[tierOf(mon)]) fail(`${mon} has unknown tier ${tierOf(mon)}`)
+
+// Each species listed with a share of females is a Pokédex entry, listed once
+const sexed = [SEX_LISTS.GENDERLESS, ...Object.values(SEX_LISTS.FEMALE_EIGHTHS)].flat()
+for (const key of sexed) if (!DEX.includes(key)) fail(`${key} has a share of females but isn't a Pokédex entry`)
+if (new Set(sexed).size !== sexed.length) fail('a species has two shares of females')
 
 if (problems.length > 0) {
   for (const problem of problems) console.error(problem)
