@@ -83,6 +83,8 @@ export const S = {
   seenPick: null,
   // With /pokemon nuzlocke on, a mon that faints is gone for good
   nuzlockeOn: false,
+  // The generations whose mons turn up in the wild, every one unless turned off with /pokemon gen
+  wildGens: [1, 2, 3, 4, 5],
   // With /pokemon trainer on, you pick one starter and show only mons in your box
   trainerOn: true,
   // The party picked with /pokemon party add and remove, in order, or null for the box's

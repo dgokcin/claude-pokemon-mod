@@ -94,6 +94,7 @@ Then pick your starter, like `/pokemon charmander`. Bulbasaur, Charmander, Squir
 | `/pokemon catch` | Throw a Poké Ball at a wild mon |
 | `/pokemon trainer` | Turn trainer mode off to show any mon without catching it, or back on |
 | `/pokemon dex` | Every wild mon you've seen and caught |
+| `/pokemon gen <N>` | Keep a generation's mons out of the wild, like `/pokemon gen 5`, or let them back |
 | `/pokemon new <mon>` | Show a gen 2 to 5 mon you don't have yet, like `/pokemon new mudkip`, or a random one with `/pokemon new gen3` |
 
 <details>
@@ -142,6 +143,7 @@ Then pick your starter, like `/pokemon charmander`. Bulbasaur, Charmander, Squir
 | `/pokemon roar` | Roar at the wild mon, and it runs off when the roar lands. Every mon can, whatever its moves |
 | `/pokemon dex` | Count the wild mons you've seen and caught, and list them in Pokédex order. ✦ marks a shiny catch, † a species lost in a nuzlocke, and the mons you lost are listed last |
 | `/pokemon dex <mon>` | Show one mon's Pokédex number, how rare it is, and whether you've seen or caught it |
+| `/pokemon gen <N>`, `/pokemon gen` | Toggle a generation's mons in the wild (all on by default, saved across sessions), or list the ones on. Gen 1 is always on. A generation off counts out of the Pokédex, and the mons of it you met stay listed |
 | Ctrl+X Ctrl+A | Collapse or expand the band (Claude Code's own binding) |
 
 </details>

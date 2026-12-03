@@ -80,12 +80,21 @@ export const dexNumber = (mon) => NATIONAL.indexOf(dexKey(mon)) + 1
 
 // The last national number in each generation
 const GEN_ENDS = [151, 251, 386, 493, 649]
+export const GENS = GEN_ENDS.map((_, index) => index + 1)
+// The generation always in the wild, so the wild is never empty
+export const FIRST_GEN = 1
 
 // A mon's generation, or 0 for one outside the Pokédex
 export function genOf(mon) {
   const number = dexNumber(mon)
   return number > 0 ? GEN_ENDS.findIndex((end) => number <= end) + 1 : 0
 }
+
+// The Pokédex in play: the mons of every generation in gens, in national order
+export const dexOf = (gens) => DEX.filter((key) => gens.includes(genOf(key)))
+
+// The generations in the wild: every one but those turned off, gen 1 always among them
+export const wildGensOf = (off) => GENS.filter((gen) => gen === FIRST_GEN || !(Array.isArray(off) && off.includes(gen)))
 
 export const LEGENDARY = [
   'articuno', 'zapdos', 'moltres', 'mewtwo', 'mew', 'raikou', 'entei', 'suicune', 'lugia', 'hooh', 'celebi', 'regirock', 'regice', 'registeel',
@@ -135,16 +144,25 @@ export function tierOf(mon) {
   return STAGE_TIERS[stage]
 }
 
-const BY_TIER = Object.fromEntries(Object.keys(TIERS).map((tier) => [tier, DEX.filter((mon) => tierOf(mon) === tier)]))
+// Each tier's mons for a set of generations, worked out once per set
+const BY_TIER = new Map()
+function byTier(gens) {
+  const id = GENS.filter((gen) => gens.includes(gen)).join(',')
+  if (!BY_TIER.has(id)) {
+    const dex = dexOf(gens)
+    BY_TIER.set(id, Object.fromEntries(Object.keys(TIERS).map((tier) => [tier, dex.filter((mon) => tierOf(mon) === tier)])))
+  }
+  return BY_TIER.get(id)
+}
 
 // A tier by weight, a mon from it, then one of its sprites. A mon with no shiny sprite is
-// never shiny, and one met by a thriving mon is shiny twice as often. random() returns a
-// number in [0, 1).
-export function pickWild(random, { thriving = false } = {}) {
+// never shiny, and one met by a thriving mon is shiny twice as often. The mon comes from
+// the generations in gens. random() returns a number in [0, 1).
+export function pickWild(random, { thriving = false, gens = GENS } = {}) {
   const total = Object.values(TIERS).reduce((sum, { weight }) => sum + weight, 0)
   let roll = random() * total
   const tier = Object.keys(TIERS).find((name) => (roll -= TIERS[name].weight) < 0) ?? 'common'
-  const pool = BY_TIER[tier]
+  const pool = byTier(gens)[tier]
   const key = pool[Math.floor(random() * pool.length)]
   const forms = FORMS[key] ?? []
   const mon = forms.length > 0 ? (forms[Math.floor(random() * (forms.length + 1))] ?? key) : key
