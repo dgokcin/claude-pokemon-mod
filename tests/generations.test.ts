@@ -1,0 +1,392 @@
+import { expect, mock } from 'claude-code/testing'
+import { DEX, genOf } from '../hooks/dex.js'
+import { SPRITES } from '../hooks/frames.js'
+import { dropOf, dropsOf, findItem, stoneOfType } from '../hooks/items.js'
+import { test, BAND, THEIRS, startedWith, ANSWERED, toastsOf, spawnOf, runningAgents, inBattle, weaken, run } from './helpers.ts'
+
+// Diglett's idle GIF, served for every file of a fetched mon
+const GIF = 'R0lGODlhIAAgAIMAAAAAAJh4OHBwcEBAQAAAAEAwEHBIIKioqJggSGgIKMjIyNBAaOhwmAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJHgAAACwAAAAAIAAgAAAIiQABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJcmKBkyc1FgjAkmUBjCtbtnxpMabMADQrEjCgoKUCAwQsDti50wBQoAMoDhCwM8ECBgsSABWQNOJSAVQJINi6U8CBA1UfLj2AdSgBAljLCph41SvZAWDDKl06IOlShgEBACH5BAkeAAAALAAAAAAgACAAgwAAAHBwcJh4OEBAQEAwEAAAAHBIIKioqJggSGgIKMjIyNBAaOhwmAAAAAAAAAAAAAiLAAEIHEiwoMGDCBMqXMiwocOHECNKnEixosWLGDNq3Mixo8ePIEOKHHmRgEmTGgkIWLmSAEaVLFm6tAgzpoCZFQkYUMBSgQGcFAsYEGpg6FCLA4QmWMBgQYKhAygOCCC0AIKrVQNEjTg1QACdBcL+PHBAa0StAch29Xqg69azXcsOcHtR61yBUxkGBAA7'
+
+// Answers GitHub and PokéAPI the way /pokemon new reads them. gens maps each generation
+// to the mons in it, and status, when given, answers every GitHub request.
+function serveMons(on, gens: Record<number, string[]>, { status = 200, types = ['water'] } = {}) {
+  const asked: string[] = []
+  on('http.fetch', ($, e) => {
+    asked.push(e.url)
+    const reply = (code: number, body: unknown) => ({ value: { status: code, ok: code < 300, headers: {}, text: JSON.stringify(body) } })
+    if (e.url.startsWith('https://pokeapi.co/')) return reply(200, { types: types.map((name) => ({ type: { name } })) })
+    if (status !== 200) return reply(status, {})
+    const [, gen, name] = e.url.match(/media\/gen(\d)(?:\/([^/]+))?/) ?? []
+    if (!name) return reply(200, (gens[Number(gen)] ?? []).map((n) => ({ name: n, type: 'dir' })))
+    return gens[Number(gen)]?.includes(name) ? reply(200, { content: GIF, encoding: 'base64' }) : reply(404, {})
+  })
+  return asked
+}
+
+// A store in memory the test can read back, answering $.store as the engine does
+function memoryStore(on, entries: Record<string, unknown> = {}) {
+  const held = new Map<string, unknown>(Object.entries(entries))
+  on('store.get', ($, e) => ({ value: held.get(e.key) }))
+  on('store.set', ($, e) => {
+    held.set(e.key, e.value)
+    return { value: undefined }
+  })
+  on('store.keys', () => ({ value: [...held.keys()] }))
+  on('store.delete', ($, e) => {
+    held.delete(e.key)
+    return { value: undefined }
+  })
+  return held
+}
+
+test('/pokemon new fetches a mon from the generation that has it, saves it, and shows it', async ($, on) => {
+  mock.clock(on)
+  const store = memoryStore(on)
+  on('ui.render', () => THEIRS)
+  const asked = serveMons(on, { 5: ['snivy'] })
+  const answer = await $.command.run({ command: 'pokemon', args: 'new snivy' })
+  expect(answer.text).toBe('Fetched gen 5 Snivy. It knows Water Gun, Bubble Beam, Tackle. Now showing default Snivy.')
+  expect(asked.some((url) => url.includes('/gen1/snivy/'))).toBe(true)
+  expect(store.get('mon')).toBe('snivy')
+  const saved = store.get('custom:snivy') as { gen: number; sprite: typeof SPRITES.diglett }
+  expect(saved.gen).toBe(5)
+  // Decoded the way the build decodes Diglett's own idle GIF, on every sheet
+  const { idle, palette } = SPRITES.diglett.variants.default
+  expect(saved.sprite.variants.default.palette).toEqual(palette)
+  expect(saved.sprite.variants.shiny.walk.map((f) => f.ms)).toEqual(idle.map((f) => f.ms))
+  expect(saved.sprite.variants.default.idle.map((f) => f.rows.join('').replace(/\./g, ''))).toEqual(idle.map((f) => f.rows.join('').replace(/\./g, '')))
+  expect((await $.command.run({ command: 'pokemon', args: 'attack list' })).text).toBe('Snivy knows Water Gun, Bubble Beam, Tackle.')
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await ui.find({ key: 'pokemon' })).props.rows).toBe(7)
+})
+
+test('a mon fetched in another session loads at session start', async ($, on) => {
+  mock.clock(on)
+  const sprite = SPRITES.diglett
+  mock.store(on, { mon: 'tepig', 'custom:tepig': { gen: 5, sprite, moves: ['Ember', 'Tackle'] } })
+  on('ui.render', () => THEIRS)
+  on('command.register', () => ({ value: undefined }))
+  on('session.start', () => ({ cwd: '/work' }))
+  on('env.get', () => ({ value: undefined }))
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+  expect((await $.command.run({ command: 'pokemon', args: '' })).text).toMatch(/^Showing default Tepig Lv\. /)
+  expect((await $.command.run({ command: 'pokemon', args: 'list' })).text).toMatch(/, tepig$/)
+  expect((await $.command.run({ command: 'pokemon', args: 'moves' })).text).toBe('Tepig knows Ember, Tackle.')
+  expect((await $.command.run({ command: 'pokemon', args: 'dex tepig' })).text).toBe("Tepig isn't in the Pokédex. Only the mons the mod bundles appear in the wild.")
+})
+
+test('/pokemon new gen3 picks a bundled gen 3 mon you do not have yet', async ($, on) => {
+  mock.clock(on)
+  const others = DEX.filter((key) => genOf(key) === 3 && key !== 'treecko')
+  const store = memoryStore(on, Object.fromEntries(others.map((key) => ['custom:' + key, { gen: 3, bundled: true }])))
+  on('ui.render', () => THEIRS)
+  const asked = serveMons(on, {})
+  const answer = await $.command.run({ command: 'pokemon', args: 'new gen3' })
+  expect(answer.text).toBe('Added gen 3 Treecko. It knows Leer, Absorb, Quick Attack, Pursuit. Now showing default Treecko.')
+  expect(store.get('custom:treecko')).toEqual({ gen: 3, bundled: true })
+  expect(asked).toEqual([])
+  expect((await $.command.run({ command: 'pokemon', args: 'new random gen3' })).text).toBe('You already have every gen 3 mon.')
+  expect((await $.command.run({ command: 'pokemon', args: 'new gen1' })).text).toBe('You already have every gen 1 mon.')
+})
+
+test('/pokemon new shows a bundled gen 2 to 5 mon by name, once', async ($, on) => {
+  mock.clock(on)
+  const store = memoryStore(on)
+  on('ui.render', () => THEIRS)
+  serveMons(on, {})
+  expect((await $.command.run({ command: 'pokemon', args: 'new mudkip' })).text).toBe(
+    'Added gen 3 Mudkip. It knows Growl, Mud-Slap, Water Gun, Bide. Now showing default Mudkip.',
+  )
+  expect(store.get('mon')).toBe('mudkip')
+  expect((await $.command.run({ command: 'pokemon', args: 'new mudkip' })).text).toBe('Mudkip is already here. /pokemon mudkip shows it.')
+})
+
+test('/pokemon new explains a mon it cannot fetch', async ($, on) => {
+  mock.clock(on)
+  const store = memoryStore(on)
+  serveMons(on, { 3: ['mudkip'] })
+  expect((await $.command.run({ command: 'pokemon', args: 'new snivy' })).text).toBe(
+    "Couldn't fetch snivy: No mon named \"snivy\" in generations 1, 2, 3, 4, 5.",
+  )
+  expect((await $.command.run({ command: 'pokemon', args: 'new pikachu' })).text).toBe('Pikachu is already here. /pokemon pikachu shows it.')
+  expect(store.has('mon')).toBe(false)
+})
+
+test('/pokemon new says when GitHub refuses for the hourly limit', async ($, on) => {
+  mock.clock(on)
+  mock.store(on)
+  serveMons(on, {}, { status: 403 })
+  expect((await $.command.run({ command: 'pokemon', args: 'new snivy' })).text).toBe(
+    "Couldn't fetch snivy: GitHub's hourly limit for anonymous requests is used up. Try again in a while.",
+  )
+})
+
+// Starts a session over the store, so its tick loop runs the cross-session sync
+async function startSession($, on) {
+  on('ui.render', () => THEIRS)
+  on('command.register', () => ({ value: undefined }))
+  on('session.start', () => ({ cwd: '/work' }))
+  on('env.get', () => ({ value: undefined }))
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+}
+
+test('with sync on, a session follows the mon picked in another, fetched mons included', async ($, on) => {
+  const clock = mock.clock(on)
+  const store = memoryStore(on, { mon: 'abra' })
+  await startSession($, on)
+  expect((await $.command.run({ command: 'pokemon', args: 'sync' })).text).toBe(
+    'Sync is on. Every open session shows Abra, and follows the next mon you pick.',
+  )
+  expect(store.get('sync')).toBe(true)
+  // Another session picks Vulpix, then fetches Torchic
+  store.set('mon', 'vulpix')
+  await clock.advance(50 * 25)
+  expect((await $.command.run({ command: 'pokemon', args: '' })).text).toMatch(/^Showing default Vulpix /)
+  store.set('custom:torchic', { gen: 3, sprite: SPRITES.diglett, moves: ['Ember'] })
+  store.set('mon', 'torchic')
+  await clock.advance(50 * 25)
+  expect((await $.command.run({ command: 'pokemon', args: '' })).text).toMatch(/^Showing default Torchic /)
+})
+
+test('with sync off, each session keeps its own mon', async ($, on) => {
+  const clock = mock.clock(on)
+  const store = memoryStore(on, { mon: 'abra' })
+  await startSession($, on)
+  store.set('mon', 'vulpix')
+  await clock.advance(50 * 25)
+  expect((await $.command.run({ command: 'pokemon', args: '' })).text).toMatch(/^Showing default Abra /)
+  expect((await $.command.run({ command: 'pokemon', args: 'sync' })).text).toMatch(/^Sync is on/)
+  expect((await $.command.run({ command: 'pokemon', args: 'sync' })).text).toBe('Sync is off. Each session keeps the mon picked in it.')
+})
+
+test('a knockout drops an item one time in 5: its own type\'s stone, or a Link Cable or Rare Candy, the same for the same foe', () => {
+  const count = (key: string) => {
+    const drops: Record<string, number> = {}
+    let none = 0
+    for (let seed = 0; seed < 18000; seed++) {
+      const item = dropOf(key, seed)
+      if (item) drops[item] = (drops[item] ?? 0) + 1
+      else none++
+    }
+    return { drops, none }
+  }
+  const vulpix = count('vulpix')
+  const pidgey = count('pidgey')
+  expect(dropOf('vulpix', 42)).toBe(dropOf('vulpix', 42))
+  expect(Object.keys(vulpix.drops).sort()).toEqual(['firestone', 'linkcable', 'rarecandy'])
+  expect(Object.keys(count('ponyta').drops).sort()).toEqual(['firestone', 'linkcable', 'rarecandy'])
+  expect(Object.keys(count('pikachu').drops).sort()).toEqual(['linkcable', 'rarecandy', 'thunderstone'])
+  // A foe with no stone type drops only a Link Cable or Rare Candy
+  expect(Object.keys(pidgey.drops).sort()).toEqual(['linkcable', 'rarecandy'])
+  expect(stoneOfType('pikachu')).toBe('thunderstone')
+  expect(stoneOfType('pidgey')).toBeNull()
+  expect(vulpix.none / 18000).toBeGreaterThan(0.76)
+  expect(vulpix.none / 18000).toBeLessThan(0.84)
+  for (const { drops } of [vulpix, pidgey]) {
+    expect(drops.rarecandy / 18000).toBeGreaterThan(0.008)
+    expect(drops.rarecandy / 18000).toBeLessThan(0.019)
+    expect(drops.linkcable / 18000).toBeGreaterThan(0.008)
+    expect(drops.linkcable / 18000).toBeLessThan(0.022)
+  }
+})
+
+test('a foe drops the held items its family evolves with, beside its type stone', () => {
+  expect(dropsOf('magmar')).toEqual(['firestone', 'magmarizer'])
+  expect(dropsOf('clamperl')).toEqual(['waterstone', 'deepseatooth', 'deepseascale'])
+  expect(dropsOf('onix')).toEqual(['metalcoat'])
+  expect(dropsOf('pidgey')).toEqual([])
+  const magmar = new Set(Array.from({ length: 4000 }, (_, seed) => dropOf('magmar', seed)))
+  expect([...magmar].sort()).toEqual(['firestone', 'linkcable', 'magmarizer', 'rarecandy', null].sort())
+})
+
+// Local noon and midnight, for evolutions that go by the time of day
+const NOON = new Date(2026, 0, 1, 12).getTime()
+const MIDNIGHT = new Date(2026, 0, 1, 0).getTime()
+const fullMeters = (now: number) => ({ happiness: { value: 100, at: now }, food: { value: 100, at: now } })
+
+test('a friendship evolution needs full hearts on a level-up, and Eevee becomes Espeon by day', { timeoutMs: 30000 }, async ($, on) => {
+  const stats = { golbat: { xp: 22 ** 3, ...fullMeters(NOON), happiness: { value: 50, at: NOON } }, eevee: { xp: 10 ** 3, ...fullMeters(NOON) } }
+  const saved: Record<string, any> = { trainer: false, wander: false, mon: 'golbat', stats, bag: { rarecandy: 2 } }
+  const { clock } = await startedWith($, on, saved, NOON)
+  expect(await run($, 'use rare candy')).toBe('You give Golbat a Rare Candy. It grew to Lv. 23!')
+  expect(await run($, 'evolve')).toBe('Golbat evolves into Crobat on a level-up with full hearts. Its hearts aren\'t full. Pet it to fill them.')
+  expect(saved.mon).toBe('golbat')
+
+  await run($, 'eevee')
+  expect(await run($, 'evolve umbreon')).toBe('Eevee evolves into Umbreon on a level-up with full hearts at night. It\'s day now.')
+  expect(await run($, 'evolve espeon')).toBe('Eevee evolves into Espeon on a level-up with full hearts by day. Its next level-up can evolve it.')
+  expect(await run($, 'use rare candy')).toBe('You give Eevee a Rare Candy. It grew to Lv. 11!')
+  await clock.advance(9000)
+  expect(saved.mon).toBe('espeon')
+})
+
+test('a held item evolves by its time of day, and a trade holding an item spends it along with the cable', { timeoutMs: 30000 }, async ($, on) => {
+  const saved: Record<string, any> = { trainer: false, wander: false, mon: 'happiny', bag: { ovalstone: 1, razorclaw: 1, linkcable: 1 } }
+  const { clock } = await startedWith($, on, saved, MIDNIGHT)
+  expect(await run($, 'use oval stone')).toBe('Happiny evolves into Chansey with an Oval Stone by day. It\'s night now.')
+  await run($, 'sneasel')
+  expect(await run($, 'use razor claw')).toBe('You use a Razor Claw on Sneasel.')
+  await clock.advance(9000)
+  expect(saved.mon).toBe('weavile')
+
+  await run($, 'onix')
+  expect(await run($, 'evolve')).toBe('Onix needs a Metal Coat to evolve into Steelix. Wild mons you knock out drop items now and then, and /pokemon bag lists yours.')
+  saved.bag = { ...saved.bag, metalcoat: 1 }
+  expect(await run($, 'use metal coat')).toBe('You trade Onix holding a Metal Coat to a friend, and they trade it right back.')
+  await clock.advance(9000)
+  expect(saved.mon).toBe('steelix')
+  expect(saved.bag).toEqual({ ovalstone: 1 })
+})
+
+test('Mantyke evolves on a level-up with Remoraid in the party', { timeoutMs: 30000 }, async ($, on) => {
+  const stats = { mantyke: { xp: 10 ** 3 }, remoraid: { xp: 20 ** 3, parked: true } }
+  const saved: Record<string, any> = { trainer: false, wander: false, mon: 'mantyke', partyPicks: [], stats, bag: { rarecandy: 2 } }
+  const { clock } = await startedWith($, on, saved, 0)
+  expect(await run($, 'use rare candy')).toBe('You give Mantyke a Rare Candy. It grew to Lv. 11!')
+  expect(await run($, 'evolve')).toBe('Mantyke evolves into Mantine on a level-up with Remoraid in your party. Remoraid isn\'t in your party.')
+  await run($, 'party add remoraid')
+  expect(await run($, 'use rare candy')).toBe('You give Mantyke a Rare Candy. It grew to Lv. 12!')
+  await clock.advance(9000)
+  expect(saved.mon).toBe('mantine')
+})
+
+test('item names match loosely', () => {
+  expect(findItem('kings rock')).toBe('kingsrock')
+  expect(findItem('up-grade')).toBe('upgrade')
+  expect(findItem('scale')).toBeNull()
+  expect(['Thunder Stone', 'thunderstone', 'THUNDER', 'thunder-stone'].map(findItem)).toEqual(Array(4).fill('thunderstone'))
+  expect(findItem('candy')).toBe('rarecandy')
+  expect(findItem('link cable')).toBe('linkcable')
+  expect(findItem('stone')).toBeNull()
+  expect(findItem('potion')).toBeNull()
+})
+
+test('the first bag grants the item every stone or trade mon in the box needs, and /pokemon bag lists it', async ($, on) => {
+  const stats = {
+    pikachu: { xp: 12 ** 3 }, eevee: { xp: 10 ** 3 }, kadabra: { xp: 20 ** 3 }, charmander: { xp: 9 ** 3 },
+    growlithe: { xp: 15 ** 3, ranAway: { at: 0, variant: 'default' } }, vulpix: { dead: { at: 0 } },
+  }
+  const saved: Record<string, any> = { mon: 'charmander', stats }
+  await startedWith($, on, saved, 0)
+  expect(await run($, 'bag')).toBe('Your bag:\nFire Stone, 1\nWater Stone, 1\nThunder Stone, 2\nLeaf Stone, 1\nIce Stone, 1\nLink Cable, 1')
+  expect(saved.bag).toEqual({ thunderstone: 2, waterstone: 1, firestone: 1, leafstone: 1, icestone: 1, linkcable: 1 })
+  // Made once, the bag is never granted again
+  saved.bag = {}
+  expect(await run($, 'bag')).toBe('Your bag is empty. Knock out a wild mon with /pokemon attack, and it may drop an item.')
+})
+
+test('a stone or trade evolution needs its item, says which is missing, and spends it once the evolution is done', { timeoutMs: 30000 }, async ($, on) => {
+  const saved: Record<string, any> = { trainer: false, mon: 'pikachu', bag: { moonstone: 1 } }
+  const { clock } = await startedWith($, on, saved, 0)
+  expect(await run($, 'evolve')).toBe('Pikachu needs a Thunder Stone to evolve into Raichu. Wild mons you knock out drop items now and then, and /pokemon bag lists yours.')
+  await run($, 'kadabra')
+  expect(await run($, 'evolve')).toBe('Kadabra needs a Link Cable to evolve into Alakazam. Wild mons you knock out drop items now and then, and /pokemon bag lists yours.')
+
+  saved.bag = { thunderstone: 1 }
+  await run($, 'pikachu')
+  expect(await run($, 'evolve')).toBe('You use a Thunder Stone on Pikachu.')
+  await clock.advance(1000)
+  // Stopped, the evolution keeps the stone
+  expect(await run($, 'stop')).toBe('Huh? Pikachu stopped evolving!')
+  expect(saved.bag).toEqual({ thunderstone: 1 })
+  expect(await run($, 'use thunder stone')).toBe('You use a Thunder Stone on Pikachu.')
+  await clock.advance(7100)
+  expect(saved.mon).toBe('raichu')
+  expect(saved.bag).toEqual({})
+})
+
+test('/pokemon use takes an item by a loose name, and a stone on a mon is the same as evolve', { timeoutMs: 30000 }, async ($, on) => {
+  const saved: Record<string, any> = { trainer: false, mon: 'eevee', bag: { firestone: 1, waterstone: 1 } }
+  const { clock } = await startedWith($, on, saved, 0)
+  expect(await run($, 'use')).toBe('Name the item, like /pokemon use rare candy. /pokemon bag lists yours.')
+  expect(await run($, 'use potion')).toBe('Unknown item "potion". Items: Fire Stone, Water Stone, Thunder Stone, Leaf Stone, Moon Stone, Sun Stone, Shiny Stone, Dusk Stone, Dawn Stone, Ice Stone, Oval Stone, King\'s Rock, Metal Coat, Dragon Scale, Up-Grade, Dubious Disc, Protector, Electirizer, Magmarizer, Reaper Cloth, Razor Claw, Razor Fang, Deep Sea Tooth, Deep Sea Scale, Prism Scale, Link Cable, Rare Candy.')
+  expect(await run($, 'use dusk stone')).toBe('Eevee can\'t use a Dusk Stone.')
+  expect(await run($, 'use fire stone growlithe')).toBe('Show Growlithe first with /pokemon growlithe, then use the Fire Stone.')
+  expect(await run($, 'use FireStone eevee')).toBe('You use a Fire Stone on Eevee.')
+  await clock.advance(7100)
+  expect(saved.mon).toBe('flareon')
+  expect(saved.bag).toEqual({ waterstone: 1 })
+})
+
+test('Rare Candy raises a level, evolves the shown mon at its level, and a box mon once it\'s shown', { timeoutMs: 30000 }, async ($, on) => {
+  const toasts = toastsOf(on)
+  const stats = {
+    charmander: { xp: 15 ** 3 + 10 },
+    bulbasaur: { xp: 15 ** 3, parked: true },
+    abra: { xp: 30 ** 3, fainted: { ms: 0, at: 0 }, parked: true },
+    pidgey: { xp: 9 ** 3, ranAway: { at: 0, variant: 'default' } },
+  }
+  const saved: Record<string, any> = { mon: 'charmander', wander: false, stats, bag: { rarecandy: 2 } }
+  const { clock } = await startedWith($, on, saved, 0)
+  expect(await run($, 'use rare candy abra')).toBe('Abra has fainted, and a Rare Candy won\'t revive it. /pokemon revive takes it to a Pokémon Center.')
+  expect(await run($, 'use rare candy pidgey')).toBe('Pidgey ran away. It may turn up in the wild.')
+  expect(await run($, 'use rare candy squirtle')).toBe('Squirtle isn\'t in your box. /pokemon box lists yours.')
+  expect(saved.bag).toEqual({ rarecandy: 2 })
+
+  expect(await run($, 'use candy bulbasaur')).toBe('You give Bulbasaur a Rare Candy. It grew to Lv. 16!')
+  expect(saved.stats.bulbasaur).toEqual({ xp: 16 ** 3, parked: true, evolveReady: true })
+  expect(await run($, 'use rare candy')).toBe('You give Charmander a Rare Candy. It grew to Lv. 16!')
+  expect(saved.bag).toEqual({})
+  expect(await run($, 'use rare candy')).toBe('You have no Rare Candy. Wild mons you knock out drop one now and then.')
+  await clock.advance(9000)
+  expect(saved.mon).toBe('charmeleon')
+
+  await run($, 'bulbasaur')
+  await clock.advance(9000)
+  expect(saved.mon).toBe('ivysaur')
+  expect(saved.stats.ivysaur.evolveReady).toBeUndefined()
+  expect(toasts).toContain('Congratulations! Your Bulbasaur evolved into Ivysaur!')
+})
+
+test('a knocked out foe drops an item into the bag, or nothing', async ($, on) => {
+  const saved: Record<string, any> = {}
+  const { clock, toasts } = await inBattle($, on, saved)
+  await weaken($, clock, toasts)
+  const fainted = /^Wild Pidgey fainted! It can't be caught now\.( It dropped a (Link Cable|Rare Candy), and it's in your bag\.)?$/
+  for (let k = 0; k < 60 && !toasts.some((text) => fainted.test(text)); k++) {
+    if (k % 12 === 0) await run($, 'attack')
+    await clock.advance(500)
+  }
+  const toast = toasts.find((text) => fainted.test(text))
+  expect(toast).toBeDefined()
+  expect(Object.values(saved.bag ?? {})).toEqual(toast?.includes('dropped') ? [1] : [])
+})
+
+test('a long answered turn now and then turns up a Rare Candy, and a short one never does', { timeoutMs: 60000 }, async ($, on) => {
+  on('turn.complete', () => ({ text: '' }))
+  const saved: Record<string, any> = { bag: {} }
+  await startedWith($, on, saved, 0)
+  for (let k = 0; k < 40; k++) await $.turn.complete(ANSWERED)
+  expect(saved.bag).toEqual({})
+  for (let k = 0; k < 150; k++) await $.turn.complete({ ...ANSWERED, durationMs: 150000 })
+  expect(saved.bag.rarecandy).toBeGreaterThan(0)
+})
+
+test('a party mon earns half XP for its own subagent\'s answered turns, and evolves once it\'s shown', { timeoutMs: 30000 }, async ($, on) => {
+  runningAgents(on)
+  on('turn.complete', () => ({ text: '' }))
+  const toasts = toastsOf(on)
+  const saved: Record<string, any> = { wander: false, stats: { abra: { xp: 20 ** 3 }, charmander: { xp: 16 ** 3 - 5, parked: true } } }
+  const { clock } = await startedWith($, on, saved, 0)
+  await $.ui.mount({ ...BAND, surface: 'terminal' })
+  await $.agent.spawn(spawnOf('t1'))
+  await clock.advance(4000)
+  await $.turn.complete({ ...ANSWERED, agentId: 'agent-t1', reason: 'aborted', isAborted: true })
+  expect(saved.stats.charmander.xp).toBe(16 ** 3 - 5)
+  expect(saved.stats.abra.xp).toBe(20 ** 3)
+  await clock.advance(4000)
+
+  await $.agent.spawn(spawnOf('t2'))
+  await clock.advance(4000)
+  await $.turn.complete({ ...ANSWERED, agentId: 'agent-t2' })
+  // Half of 10 + 2 x 15, 1.25 times for a 30 s turn, 1.4 times at 80% meters
+  expect(saved.stats.charmander.xp).toBe(16 ** 3 - 5 + 35)
+  expect(saved.stats.charmander.evolveReady).toBe(true)
+  expect(saved.stats.abra.xp).toBe(20 ** 3)
+  expect(toasts).toContain('Charmander grew to Lv. 16 working beside Abra!')
+  expect(await run($, 'party')).toBe('1 mon in your party, beside Abra:\nCharmander, Lv. 16, ready to evolve, free')
+
+  await run($, 'charmander')
+  await clock.advance(9000)
+  expect(saved.mon).toBe('charmeleon')
+})
