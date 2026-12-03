@@ -11,7 +11,7 @@ import { CREW_SIZE, crewThinking, crewToolEnds, crewToolStarts, isOut, joinCrew 
 import { CUSTOM_PREFIX, fetchMon } from './custom.js'
 import { DEX, dexKey, FIRST_GEN, GENS, genOf, isCaught, mergedDexEntry, pickWild, tierOf, wildGensOf } from './dex.js'
 import { catchCommand, foeMoves, roarCommand, runawayFoe, wildMoves, wildName } from './encounter.js'
-import { evolutionsOf, isPlainLevel, levelUpEvolutionOf, startLevel, timeOfDay, unmetOf } from './evolutions.js'
+import { evolutionsOf, isPlainLevel, levelUpEvolutionOf, moreOf, startLevel, timeOfDay, unmetOf } from './evolutions.js'
 import { SPRITES } from './frames.js'
 import { femaleEighthsOf, SEXES, sexedSprite, sexFor } from './genders.js'
 import {
@@ -37,7 +37,7 @@ import {
   hasRunAway, isAsleep, isDead, isDown, isFainted, isFlinching, isFree, isGone, isHealing, isPetted, isTuckedIn, markActive,
 } from './status.js'
 import { assignedTo, canWork, crewVariant, endAgent, partyMons, stepCrewMons, typesOf } from './team.js'
-import { andList, boxText, dexText, evolutionText, HELP, helpText, orList, readyEvolution, statsText, unmetText } from './texts.js'
+import { andList, boxText, dexText, evolutionsText, evolutionText, HELP, helpText, orList, readyEvolution, statsText, unmetText } from './texts.js'
 import {
   chargedWild, damageOf, engagedWild, faintedWild, fleeingWild, foeX, isHere, isOnStage, isWeak, newWild, partingBite,
   STRIKE_GAP_MS, STRIKE_JITTER_MS, stepWild, strikeBite, strikingWild, struckWild, WEAK_MS, WILD_STAY_MS, WILD_TURNS,
@@ -123,7 +123,11 @@ function stepEvolution($) {
 // here first, so the band shows the evolved mon at its own level from its first frame, then
 // again as last saved, so XP earned elsewhere meanwhile comes along. 'evolved' tells another
 // session showing the old mon that it evolved rather than being released.
-const evolvedRecord = (from) => ({ ...S.stats[from], xp: xpOf(from) })
+// The pick chance made for an evolution stays behind.
+function evolvedRecord(from) {
+  const { pick: _, ...record } = S.stats[from] ?? {}
+  return { ...record, xp: xpOf(from) }
+}
 
 async function moveRecord($, from, into) {
   await freshen($, [from])
@@ -150,10 +154,28 @@ function finishEvolution($) {
   clampX()
   const name = nameOf(from)
   saveMon($).catch((err) => logOnce($, err))
-  moveRecord($, from, into).catch((err) => logOnce($, err))
+  // A mon the evolution brings too, like Nincada's Shedinja, joins once the record has
+  // moved, since both save the box
+  const also = evolutionsOf(from).find((entry) => sexedSprite(entry.into, sexOf(into)) === into)?.also
+  moveRecord($, from, into)
+    .then(() => (also ? joinedBox($, also, levelOf(into)) : null))
+    .catch((err) => logOnce($, err))
   if (items.length > 0) changeBag($, (bag) => items.reduce(takenFrom, bag)).catch((err) => logOnce($, err))
   $.ui.toast('Congratulations! Your ' + name + ' evolved into ' + displayName(into) + '!')
   $.ui.invalidate('ui.render')
+}
+
+// A mon an evolution brings beside the evolved one, like Nincada's Shedinja, joins the box
+// caught at that level, unless one is in the box already
+async function joinedBox($, mon, level) {
+  await freshen($, [mon])
+  if (isDead(mon)) delete S.stats[mon]
+  if (S.stats[mon]) return
+  S.nowMs = await $.clock.now()
+  S.stats[mon] = { xp: xpAt(level), caught: true, parked: true }
+  await markDex($, dexKey(mon), { seen: S.nowMs, caught: S.nowMs })
+  await saveRecords($, [mon])
+  $.ui.toast(displayName(mon) + ' joined your box too!')
 }
 
 // Call off an evolution under way or due. The mon stays as it is.
@@ -167,8 +189,9 @@ function stopEvolution($) {
   return { text: 'Huh? ' + name + ' stopped evolving!' }
 }
 
-// What a mon has toward the needs of an evolution beyond its level: full hearts, or any
-// with needs off, the local time of day, its moves, and the mons out beside it
+// What a mon has toward the needs of an evolution beyond its level: full hearts and full
+// food, or both with needs off, which meter has more icons, the local time of day, its
+// moves, the mons out beside it, and the evolution chance picked for it, if any
 async function evolveNeeds($, name) {
   S.nowMs = await $.clock.now()
   await loadPartyPicks($)
@@ -177,6 +200,9 @@ async function evolveNeeds($, name) {
     level: levelOf(name),
     happy: !S.needsOn || filledIcons('happiness', name) === STAT_ICONS,
     sex: sexOf(name),
+    fed: !S.needsOn || filledIcons('food', name) === STAT_ICONS,
+    more: S.needsOn ? moreOf(filledIcons('food', name), filledIcons('happiness', name)) : 'neither',
+    kept: S.stats[name]?.pick ?? null,
     time: timeOfDay(S.nowMs),
     moves: movesOf(name).map((move) => move.name),
     party,
@@ -191,13 +217,21 @@ async function levelUpEvolution($) {
   const entry = levelUpEvolutionOf(mon, await evolveNeeds($, mon))
   if (!entry || mon !== S.mon) return null
   if (!isPlainLevel(entry)) S.readyInto = { mon, into: entry.into }
+  await keepPick($, mon, entry)
   return entry.into
+}
+
+// The evolution chance picked for a mon stays in its record, so it's the same next time
+async function keepPick($, name, entry) {
+  if (!entry?.pick || S.stats[name]?.pick === entry.into) return
+  S.stats[name] = { ...S.stats[name], pick: entry.into }
+  await saveRecords($, [name])
 }
 
 // An item, a trade, or a level-up the mon has had starts its evolution now. An item or a
 // trade needs what it spends in the bag, and a level-up evolution with more needs than a
 // level waits for a level-up that meets them. Several ways and none named get a list.
-async function evolveCommand($, wanted) {
+async function evolveCommand($, wanted, chosen = null) {
   const name = nameOf(S.mon)
   const entries = ownEvolutionsOf(S.mon)
   if (wanted && !entries.some((entry) => moveKey(entry.into) === moveKey(wanted))) {
@@ -206,17 +240,25 @@ async function evolveCommand($, wanted) {
   }
   if (entries.length === 0) return { text: name + ' doesn\'t evolve.' }
   if (S.attack || S.food) return { text: name + ' is busy right now.' }
-  const picked = wanted ? entries.filter((entry) => moveKey(entry.into) === moveKey(wanted)) : entries
+  const readyFor = (into) => S.readyInto?.mon === S.mon && S.readyInto.into === into
+  let picked = wanted ? entries.filter((entry) => moveKey(entry.into) === moveKey(wanted)) : entries
+  // The way an item was used for, or the evolution a level-up made ready
+  if (chosen) picked = [chosen]
+  else if (!wanted && entries.some((entry) => readyFor(entry.into))) picked = entries.filter((entry) => readyFor(entry.into))
+  // Two ways to one mon, like Feebas's, take the level-up made ready, or else the other
+  if (picked.length > 1 && picked.every((entry) => entry.into === picked[0].into)) {
+    picked = [picked.find((entry) => entry.level && readyFor(entry.into)) ?? picked.find((entry) => !entry.level) ?? picked[0]]
+  }
   if (picked.length !== 1) {
     const example = entries[Math.floor(Math.random() * entries.length)].into
-    return { text: name + ' can become ' + orList(entries.map(evolutionText)) + '. Try /pokemon evolve ' + example + '.' }
+    return { text: name + ' can become ' + evolutionsText(entries) + '. Try /pokemon evolve ' + example + '.' }
   }
   const [entry] = picked
   const has = await evolveNeeds($, S.mon)
   if (entry.level && has.level < entry.level) {
     return { text: name + ' evolves into ' + evolutionText(entry) + '. It\'s Lv. ' + has.level + '.' }
   }
-  const leveledUp = S.readyInto?.mon === S.mon && S.readyInto.into === entry.into
+  const leveledUp = readyFor(entry.into)
   const unmet = entry.level && leveledUp ? [] : unmetOf(entry, has)
   if (unmet.length > 0) return { text: name + ' evolves into ' + evolutionText(entry) + '. ' + unmetText(entry, unmet, has.time) }
   if (entry.level && !isPlainLevel(entry) && !leveledUp) {
@@ -826,7 +868,9 @@ const PARTY_XP_SHARE = 0.5
 // A level-up off show can't evolve the mon, so a box mon whose level-up reached an
 // evolution, with has from evolveNeeds, is marked ready, and it evolves once it's shown
 function markedReady(name, was, has) {
-  return levelOf(name) > was && levelUpEvolutionOf(name, has) ? { ...S.stats[name], evolveReady: true } : S.stats[name]
+  const entry = levelOf(name) > was ? levelUpEvolutionOf(name, has) : null
+  if (!entry) return S.stats[name]
+  return { ...S.stats[name], evolveReady: true, ...(entry.pick ? { pick: entry.into } : {}) }
 }
 
 // The party mon out for a subagent earns XP for that subagent's answered turn, scaled by
@@ -933,7 +977,7 @@ async function useCommand($, rest) {
   if (uses.length === 0) return otherSexReply((e) => itemsFor(e).includes(item)) ?? { text: nameOf(S.mon) + ' can\'t use ' + withArticle(itemName(item)) + '.' }
   const bag = await loadBag($)
   const entry = uses.find((e) => itemsFor(e).every((key) => bag[key])) ?? uses[0]
-  return evolveCommand($, entry.into)
+  return evolveCommand($, entry.into, entry)
 }
 
 // The box's mons beside the one on show that come out of subagents' balls, one a line,

@@ -8,9 +8,15 @@
 // (time: 'day' or 'night'), a move in its moveset (move), or a mon in the party (mate).
 // Friendship evolutions have no level of their own, so they take level 2, any level-up.
 // An item used by day or at night, like the Razor Claw, carries time too, and a trade
-// holding an item names it in holds and spends it along with the cable. Feebas trades
-// holding a Prism Scale, as in gen 5. Magnezone, Probopass, Leafeon, and Glaceon take
-// the stones later games gave them.
+// holding an item names it in holds and spends it along with the cable. Magnezone,
+// Probopass, Leafeon, and Glaceon take the stones later games gave them.
+//
+// A few stand in for what the mod doesn't have. Tyrogue's stats are its meters: more
+// says which has more icons at its level, food, happiness, or neither. Feebas's beauty is
+// a full food meter (fed), or it trades holding a Prism Scale, as in gen 5. Entries with
+// pick: 'random' share their level by chance, like Wurmple's, the pick made at the
+// level-up that reaches it and kept in the mon's record. also puts another mon in the box
+// beside the evolved one, like Nincada's Shedinja.
 //
 // sex: 'male' or 'female' keeps an entry to a mon of that sex, like Kirlia's Gallade.
 // The mon an entry names shows as its sprite for the evolving mon's sex, so a female
@@ -186,7 +192,11 @@ export const EVOLUTIONS = {
   houndour: [{ into: 'houndoom', level: 24 }],
   phanpy: [{ into: 'donphan', level: 25 }],
   porygon2: [{ into: 'porygonz', trade: true, holds: 'Dubious Disc' }],
-  tyrogue: [{ into: 'hitmonlee', level: 20 }, { into: 'hitmonchan', level: 20 }, { into: 'hitmontop', level: 20 }],
+  tyrogue: [
+    { into: 'hitmonlee', level: 20, more: 'food' },
+    { into: 'hitmonchan', level: 20, more: 'happiness' },
+    { into: 'hitmontop', level: 20, more: 'neither' },
+  ],
   smoochum: [{ into: 'jynx', level: 30 }],
   elekid: [{ into: 'electabuzz', level: 30 }],
   magby: [{ into: 'magmar', level: 30 }],
@@ -200,7 +210,7 @@ export const EVOLUTIONS = {
   marshtomp: [{ into: 'swampert', level: 36 }],
   poochyena: [{ into: 'mightyena', level: 18 }],
   zigzagoon: [{ into: 'linoone', level: 20 }],
-  wurmple: [{ into: 'silcoon', level: 7 }, { into: 'cascoon', level: 7 }],
+  wurmple: [{ into: 'silcoon', level: 7, pick: 'random' }, { into: 'cascoon', level: 7, pick: 'random' }],
   silcoon: [{ into: 'beautifly', level: 10 }],
   cascoon: [{ into: 'dustox', level: 10 }],
   lotad: [{ into: 'lombre', level: 14 }],
@@ -215,7 +225,7 @@ export const EVOLUTIONS = {
   shroomish: [{ into: 'breloom', level: 23 }],
   slakoth: [{ into: 'vigoroth', level: 18 }],
   vigoroth: [{ into: 'slaking', level: 36 }],
-  nincada: [{ into: 'ninjask', level: 20 }],
+  nincada: [{ into: 'ninjask', level: 20, also: 'shedinja' }],
   whismur: [{ into: 'loudred', level: 20 }],
   loudred: [{ into: 'exploud', level: 40 }],
   makuhita: [{ into: 'hariyama', level: 24 }],
@@ -241,7 +251,7 @@ export const EVOLUTIONS = {
   baltoy: [{ into: 'claydol', level: 36 }],
   lileep: [{ into: 'cradily', level: 40 }],
   anorith: [{ into: 'armaldo', level: 40 }],
-  feebas: [{ into: 'milotic', trade: true, holds: 'Prism Scale' }],
+  feebas: [{ into: 'milotic', level: ANY_LEVEL, fed: true }, { into: 'milotic', trade: true, holds: 'Prism Scale' }],
   shuppet: [{ into: 'banette', level: 37 }],
   duskull: [{ into: 'dusclops', level: 37 }],
   dusclops: [{ into: 'dusknoir', trade: true, holds: 'Reaper Cloth' }],
@@ -320,16 +330,26 @@ export function evolutionsOf(mon, sex) {
   return sex === undefined ? entries : entries.filter((entry) => !entry.sex || entry.sex === sex)
 }
 
-export const isPlainLevel = (entry) => Boolean(entry.level && !entry.happy && !entry.time && !entry.move && !entry.mate)
+export const isPlainLevel = (entry) => Boolean(entry.level && !entry.happy && !entry.time && !entry.move && !entry.mate && !entry.more && !entry.fed && !entry.pick)
 
 // The level-up evolution that needs nothing but the level, for a mon of that sex
 export const levelEvolutionOf = (mon, sex) => evolutionsOf(mon, sex).find(isPlainLevel) ?? null
 
+// Which meter has more icons, as a Tyrogue entry's more names it
+export function moreOf(food, hearts) {
+  if (food > hearts) return 'food'
+  if (hearts > food) return 'happiness'
+  return 'neither'
+}
+
 // What an entry needs beyond its level, item, or trade that the mon lacks: any of happy,
-// time, move, and mate. has is { happy, time, moves, party, sex }, with moves and party
-// as names.
+// time, move, mate, more, fed, and pick, the last when another pick was kept. has is
+// { happy, time, moves, party, sex, more, fed, kept }, with moves and party as names.
 export function unmetOf(entry, has) {
   const unmet = []
+  if (entry.more && entry.more !== has.more) unmet.push('more')
+  if (entry.fed && !has.fed) unmet.push('fed')
+  if (entry.pick && has.kept && has.kept !== entry.into) unmet.push('pick')
   if (entry.happy && !has.happy) unmet.push('happy')
   if (entry.time && entry.time !== has.time) unmet.push('time')
   if (entry.move && !has.moves?.includes(entry.move)) unmet.push('move')
@@ -337,8 +357,15 @@ export function unmetOf(entry, has) {
   return unmet
 }
 
-// The evolution a level-up to has.level brings about, plain or with all it needs
-export const levelUpEvolutionOf = (mon, has) => evolutionsOf(mon, has.sex).find((entry) => entry.level && has.level >= entry.level && unmetOf(entry, has).length === 0) ?? null
+// The evolution a level-up to has.level brings about, plain or with all it needs. Of
+// entries left to chance, the one kept stays, or one is drawn; random() returns a number
+// in [0, 1).
+export function levelUpEvolutionOf(mon, has, random = Math.random) {
+  const reached = evolutionsOf(mon, has.sex).filter((entry) => entry.level && has.level >= entry.level && unmetOf(entry, has).length === 0)
+  const picks = reached.filter((entry) => entry.pick)
+  if (picks.length > 0) return picks[Math.floor(random() * picks.length)]
+  return reached[0] ?? null
+}
 
 export const preEvolutionOf = (mon) => parentOf(mon)?.from ?? null
 

@@ -47,6 +47,11 @@ for (const [mon, entries] of Object.entries(EVOLUTIONS)) {
     // It lands on its sprite for the evolving mon's sex, like wobbuffet_male for a male Wynaut
     for (const sex of SEXES) if (!SPRITES[sexedSprite(entry.into, sex)]) fail(`${mon} evolves into ${sexedSprite(entry.into, sex)}, which has no sprites`)
     if (entry.sex !== undefined && !SEXES.includes(entry.sex)) fail(`${mon} into ${entry.into} is for unknown sex ${entry.sex}`)
+    if (entry.more !== undefined && !['food', 'happiness', 'neither'].includes(entry.more)) fail(`${mon} into ${entry.into} weighs unknown meter ${entry.more}`)
+    if (entry.pick !== undefined && (entry.pick !== 'random' || entries.filter((other) => other.pick && other.level === entry.level).length < 2)) {
+      fail(`${mon} into ${entry.into} is left to chance with nothing else at Lv. ${entry.level}`)
+    }
+    if (entry.also !== undefined && !SPRITES[entry.also]) fail(`${mon} into ${entry.into} brings ${entry.also}, which has no sprites`)
     const ways = ['level', 'item', 'trade'].filter((key) => entry[key] !== undefined)
     if (ways.length !== 1) fail(`${mon} into ${entry.into} needs exactly one of level, item, or trade`)
     if (entry.level !== undefined && !(entry.level > 1 && entry.level <= MAX_LEVEL)) fail(`${mon} evolves at level ${entry.level}`)

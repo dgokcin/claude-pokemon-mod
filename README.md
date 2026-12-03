@@ -327,6 +327,14 @@ full hearts on a level-up, and Eevee becomes Espeon that way by day and Umbreon 
 Mime Jr. and Bonsly need to know Mimic, and Mantyke needs a Remoraid in your party. A
 cancelled one waits for the next level-up that meets its needs.
 
+A few stand in for what the mod doesn't have. Tyrogue's stats are its meters: at 20 it
+becomes Hitmonlee with more food icons than hearts, Hitmonchan with more hearts than food,
+and Hitmontop with as many of each, which is what it becomes with needs off. Feebas's
+beauty is a full food meter on a level-up, or it trades holding a Prism Scale, as in gen 5.
+Wurmple at 7 becomes Silcoon or Cascoon by chance, picked at the level-up that reaches it
+and kept until it evolves. Nincada becoming Ninjask at 20 puts a caught Shedinja in your
+box too, at the same level.
+
 A few evolutions need a mon of one sex: a Dawn Stone makes a male Kirlia Gallade and a
 female Snorunt Froslass, and asking another Kirlia or Snorunt for it only says which sex
 can. Burmy at 20 becomes the Wormadam of its cloak if female, and Mothim if male, and only
