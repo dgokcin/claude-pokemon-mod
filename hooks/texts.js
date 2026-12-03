@@ -1,5 +1,6 @@
 import { DEX, dexKey, dexNumber, dexOf, GENS, genOf, isCaught, tierOf } from './dex.js'
 import { ANY_LEVEL, isPlainLevel } from './evolutions.js'
+import { itemName } from './items.js'
 import { MAX_LEVEL, xpAt } from './levels.js'
 import { iconsFor, statNow } from './meters.js'
 import { displayName, withArticle } from './names.js'
@@ -89,7 +90,9 @@ export function statsText(pets, feeds) {
     ? ' Food ' + Math.round(statNow(S.mon, 'food')) + '%, happiness ' + Math.round(statNow(S.mon, 'happiness')) + '%.'
     : ' Needs are off.'
   const state = isFainted(S.mon) ? ' ' + downReply().text : ''
-  return fullNameOf(S.mon) + ', Lv. ' + level + ', ' + xpOf(S.mon) + ' XP' + next + '.' + becomes + meters + state + ' ' + pets + ' pets, ' + feeds + ' feeds.'
+  const plate = S.stats[S.mon]?.plate
+  const holds = plate ? ' Holds the ' + itemName(plate) + '.' : ''
+  return fullNameOf(S.mon) + ', Lv. ' + level + ', ' + xpOf(S.mon) + ' XP' + next + '.' + becomes + holds + meters + state + ' ' + pets + ' pets, ' + feeds + ' feeds.'
 }
 
 // Every mon with a saved record, one a line, like "Charizard ◓, Lv. 36 ●●●○○ ♥♥♥♡♡ (active)",
@@ -187,7 +190,8 @@ export const HELP = [
   ]],
   ['Items', [
     ['bag', 'The items you hold, dropped by wild mons you knock out'],
-    ['use <item> [mon]', 'Use an item, like use rare candy or use thunder stone'],
+    ['use <item> [mon]', 'Use an item, like use rare candy or use thunder stone. Arceus holds a plate, like use flame plate'],
+    ['take', 'Take back the plate Arceus holds'],
   ]],
   ['Records', [
     ['stats', 'Its level, XP, evolution, and meters'],

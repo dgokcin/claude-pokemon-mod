@@ -4,7 +4,8 @@
 // mon has sprites and moves, evolutions name real mons without loops, levels round-trip,
 // the generated frames match their mon's size and palette, every frame's eyes are
 // marked inside it, every mon has its eyes marked, the Pokédex holds every mon once
-// with a known tier, and each species has one share of females.
+// with a known tier, each species has one share of females, every item comes from a
+// generation, and each plate's type has mons and an Arceus forme.
 //
 // node scripts/check-data.mjs
 
@@ -15,8 +16,9 @@ import { EYES, eyesOf } from '../hooks/eyes.js'
 import { SEX_LISTS, SEXES, sexedSprite } from '../hooks/genders.js'
 import { SHINYLESS, SPRITES } from '../hooks/frames.js'
 import { MAX_LEVEL, levelAt, xpAt } from '../hooks/levels.js'
-import { ITEMS } from '../hooks/items.js'
+import { ITEMS, PLATES } from '../hooks/items.js'
 import { MOVE_FX, MOVES } from '../hooks/moves.js'
+import { TYPE_MONS } from '../hooks/types.js'
 import { displayName } from '../hooks/names.js'
 
 const problems = []
@@ -114,6 +116,16 @@ for (const mon of mons) {
   }
 }
 
+// Each type lists Pokédex entries once, and each plate's type has its Arceus forme
+for (const [type, keys] of Object.entries(TYPE_MONS)) {
+  for (const key of keys) if (!DEX.includes(key)) fail(`${type} type lists ${key}, which isn't a Pokédex entry`)
+  if (new Set(keys).size !== keys.length) fail(`${type} type lists a mon twice`)
+}
+for (const [type, plate] of Object.entries(PLATES)) {
+  if (!TYPE_MONS[type]) fail(`${plate} gives ${type}, which lists no mons`)
+  if (!SPRITES['arceus_' + type]) fail(`${plate} gives arceus_${type}, which has no sprites`)
+  if (!ITEMS.some((item) => item.key === plate)) fail(`${plate} isn't an item`)
+}
 for (const item of ITEMS) if (!GENS.includes(item.gen)) fail(`item ${item.key} comes from unknown gen ${item.gen}`)
 
 if (new Set(DEX).size !== DEX.length) fail('the Pokédex lists a mon twice')

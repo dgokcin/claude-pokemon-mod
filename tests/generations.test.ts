@@ -1,7 +1,7 @@
 import { expect, mock } from 'claude-code/testing'
 import { DEX, dexKey, dexOf, GENS, genOf, pickWild, wildGensOf } from '../hooks/dex.js'
 import { SPRITES } from '../hooks/frames.js'
-import { dropOf, dropsOf, findItem, itemGen, stoneOfType } from '../hooks/items.js'
+import { dropOf, dropsOf, findItem, itemGen, platesOf, stoneOfType } from '../hooks/items.js'
 import { test, BAND, THEIRS, startedWith, ANSWERED, toastsOf, spawnOf, runningAgents, inBattle, weaken, run } from './helpers.ts'
 
 // Diglett's idle GIF, served for every file of a fetched mon
@@ -214,6 +214,8 @@ test('a knockout drops an item one time in 5: its own type\'s stone, or a Link C
     let none = 0
     for (let seed = 0; seed < 18000; seed++) {
       const item = dropOf(key, seed)
+      // Plates have a test of their own
+      if (item?.endsWith('plate')) continue
       if (item) drops[item] = (drops[item] ?? 0) + 1
       else none++
     }
@@ -244,7 +246,7 @@ test('a foe drops the held items its family evolves with, beside its type stone'
   expect(dropsOf('clamperl')).toEqual(['waterstone', 'deepseatooth', 'deepseascale'])
   expect(dropsOf('onix')).toEqual(['metalcoat'])
   expect(dropsOf('pidgey')).toEqual([])
-  const magmar = new Set(Array.from({ length: 4000 }, (_, seed) => dropOf('magmar', seed)))
+  const magmar = new Set(Array.from({ length: 4000 }, (_, seed) => dropOf('magmar', seed)).filter((item) => !item?.endsWith('plate')))
   expect([...magmar].sort()).toEqual(['firestone', 'linkcable', 'magmarizer', 'rarecandy', null].sort())
 })
 
@@ -258,8 +260,72 @@ test('a foe drops only items from generations in the wild, whatever its own gen,
   expect(dropsOf('feebas', [1, 2, 3, 4])).toEqual(['waterstone'])
   const off = new Set(Array.from({ length: 4000 }, (_, seed) => dropOf('ralts', seed, { gens: [1, 2, 3, 5] })))
   expect([...off].sort()).toEqual(['linkcable', 'rarecandy', null].sort())
-  const on = new Set(Array.from({ length: 4000 }, (_, seed) => dropOf('ralts', seed)))
+  const on = new Set(Array.from({ length: 4000 }, (_, seed) => dropOf('ralts', seed)).filter((item) => !item?.endsWith('plate')))
   expect([...on].sort()).toEqual(['dawnstone', 'linkcable', 'rarecandy', null].sort())
+})
+
+test('a foe drops the plate of one of its types once gen 4 is on, 1 drop in 20, and never a plate you have', () => {
+  expect(platesOf('pikachu')).toEqual(['zapplate'])
+  expect(platesOf('charizard')).toEqual(['flameplate', 'skyplate'])
+  expect(platesOf('litwick')).toEqual(['flameplate', 'spookyplate'])
+  expect(platesOf('rattata')).toEqual([])
+  const count = (key: string, gens: number[], owned: string[] = []) => {
+    const drops: Record<string, number> = {}
+    let dropped = 0
+    for (let seed = 0; seed < 30000; seed++) {
+      const item = dropOf(key, seed, { gens, owned })
+      if (!item) continue
+      dropped++
+      drops[item] = (drops[item] ?? 0) + 1
+    }
+    return { drops, dropped }
+  }
+  expect(count('charizard', [1, 2, 3]).drops.flameplate).toBeUndefined()
+  const { drops, dropped } = count('charizard', [1, 4])
+  expect(drops.flameplate).toBeGreaterThan(0)
+  expect(drops.skyplate).toBeGreaterThan(0)
+  expect((drops.flameplate + drops.skyplate) / dropped).toBeGreaterThan(0.03)
+  expect((drops.flameplate + drops.skyplate) / dropped).toBeLessThan(0.07)
+  const owned = count('charizard', [1, 4], ['flameplate']).drops
+  expect(owned.flameplate).toBeUndefined()
+  expect(owned.skyplate).toBeGreaterThan(0)
+  expect(count('rattata', [1, 4]).drops).not.toHaveProperty('flameplate')
+})
+
+test('a wild Arceus is always Normal', () => {
+  // The last of everything: the legendary tier, Arceus as the last of gen 4's, and the last
+  // of its formes, were it to take one
+  expect(pickWild(() => 0.99999, { gens: [4] })).toMatchObject({ key: 'arceus', mon: 'arceus' })
+})
+
+test('Arceus holds a plate from the bag and takes its type\'s forme, gives the old one back, and /pokemon take makes it Normal again', async ($, on) => {
+  const toasts = toastsOf(on)
+  const saved: Record<string, any> = {
+    trainer: false,
+    wander: false,
+    mon: 'arceus',
+    bag: { flameplate: 1, splashplate: 1 },
+    stats: { arceus: { xp: 50 ** 3, nickname: 'Arc' }, pikachu: { xp: 5 ** 3, sex: 'male', parked: true } },
+  }
+  await startedWith($, on, saved, 0)
+  expect(await run($, 'take')).toBe('Arc holds nothing.')
+  expect(await run($, 'use flame plate')).toBe('Arc holds the Flame Plate and becomes fire type!')
+  expect(saved.mon).toBe('arceus_fire')
+  expect(saved.stats.arceus).toBeUndefined()
+  expect(saved.stats.arceus_fire).toEqual({ xp: 50 ** 3, nickname: 'Arc', plate: 'flameplate' })
+  expect(saved.bag).toEqual({ splashplate: 1 })
+  expect(await run($, 'stats')).toMatch(/^Arc \(Arceus Fire\), Lv\. 50, .* Holds the Flame Plate\. /)
+  expect(await run($, 'use flame plate')).toBe('Arc already holds the Flame Plate.')
+  expect(await run($, 'use splash plate')).toBe('Arc holds the Splash Plate and becomes water type! The Flame Plate went back in your bag.')
+  expect(saved.mon).toBe('arceus_water')
+  expect(saved.bag).toEqual({ flameplate: 1 })
+  expect(await run($, 'take')).toBe('You take the Splash Plate from Arc. It\'s Normal again.')
+  expect(saved.mon).toBe('arceus')
+  expect(saved.stats.arceus).toEqual({ xp: 50 ** 3, nickname: 'Arc' })
+  expect(saved.bag).toEqual({ flameplate: 1, splashplate: 1 })
+  expect(toasts.some((text) => text.includes('evolved'))).toBe(false)
+  await run($, 'pikachu')
+  expect(await run($, 'use flame plate')).toBe('Pikachu can\'t use a Flame Plate. Only Arceus holds a plate.')
 })
 
 // Local noon and midnight, for evolutions that go by the time of day
@@ -362,7 +428,7 @@ test('/pokemon use takes an item by a loose name, and a stone on a mon is the sa
   const saved: Record<string, any> = { trainer: false, mon: 'eevee', bag: { firestone: 1, waterstone: 1 } }
   const { clock } = await startedWith($, on, saved, 0)
   expect(await run($, 'use')).toBe('Name the item, like /pokemon use rare candy. /pokemon bag lists yours.')
-  expect(await run($, 'use potion')).toBe('Unknown item "potion". Items: Fire Stone, Water Stone, Thunder Stone, Leaf Stone, Moon Stone, Sun Stone, Shiny Stone, Dusk Stone, Dawn Stone, Ice Stone, Oval Stone, King\'s Rock, Metal Coat, Dragon Scale, Up-Grade, Dubious Disc, Protector, Electirizer, Magmarizer, Reaper Cloth, Razor Claw, Razor Fang, Deep Sea Tooth, Deep Sea Scale, Prism Scale, Link Cable, Rare Candy.')
+  expect(await run($, 'use potion')).toBe('Unknown item "potion". Items: Fire Stone, Water Stone, Thunder Stone, Leaf Stone, Moon Stone, Sun Stone, Shiny Stone, Dusk Stone, Dawn Stone, Ice Stone, Oval Stone, King\'s Rock, Metal Coat, Dragon Scale, Up-Grade, Dubious Disc, Protector, Electirizer, Magmarizer, Reaper Cloth, Razor Claw, Razor Fang, Deep Sea Tooth, Deep Sea Scale, Prism Scale, Flame Plate, Splash Plate, Zap Plate, Meadow Plate, Icicle Plate, Fist Plate, Toxic Plate, Earth Plate, Sky Plate, Mind Plate, Insect Plate, Stone Plate, Spooky Plate, Draco Plate, Dread Plate, Iron Plate, Link Cable, Rare Candy.')
   expect(await run($, 'use dusk stone')).toBe('Eevee can\'t use a Dusk Stone.')
   expect(await run($, 'use fire stone growlithe')).toBe('Show Growlithe first with /pokemon growlithe, then use the Fire Stone.')
   expect(await run($, 'use FireStone eevee')).toBe('You use a Fire Stone on Eevee.')

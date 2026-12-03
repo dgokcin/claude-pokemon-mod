@@ -116,6 +116,10 @@ export function stampPixel(s, cx, py) {
 // items after the stones each draw the thing they're named for, with h for a shine.
 const STONE = ['.ooo.', 'obhbo', 'obmbo', 'obbbo', '.ooo.']
 const stoneOf = (o, b, m) => ({ rows: STONE, colors: { o, b, m, h: 0xffffff } })
+// Arceus's plates are one tablet in its type's color (b), with a pale rim (o) and shine (h)
+const PLATE = ['ooooo', 'obhbo', 'obbbo', 'ooooo']
+const plateOf = (b) => ({ rows: PLATE, colors: { o: 0xf0ecd8, b, h: 0xffffff } })
+
 export const ITEM_ART = {
   firestone: stoneOf(0xb83a10, 0xf07a28, 0xffe040),
   waterstone: stoneOf(0x1c4aa8, 0x4a90f0, 0xc8f0ff),
@@ -141,6 +145,22 @@ export const ITEM_ART = {
   razorfang: { rows: ['wwwww', '.wwh.', '.ww..', '..w..'], colors: { w: 0xf0f0e0, h: 0xffffff } },
   deepseatooth: { rows: ['ww...', '.ww..', '.wwh.', '..ww.', '...w.'], colors: { w: 0xd8d0c0, h: 0xffffff } },
   deepseascale: { rows: ['..p..', '.php.', 'pphpp', '.ppp.', '..p..'], colors: { p: 0xe878a8, h: 0xffe0f0 } },
+  flameplate: plateOf(0xf08030),
+  splashplate: plateOf(0x6890f0),
+  zapplate: plateOf(0xf8d030),
+  meadowplate: plateOf(0x78c850),
+  icicleplate: plateOf(0x98d8d8),
+  fistplate: plateOf(0xc03028),
+  toxicplate: plateOf(0xa040a0),
+  earthplate: plateOf(0xe0c068),
+  skyplate: plateOf(0xa890f0),
+  mindplate: plateOf(0xf85888),
+  insectplate: plateOf(0xa8b820),
+  stoneplate: plateOf(0xb8a038),
+  spookyplate: plateOf(0x705898),
+  dracoplate: plateOf(0x7038f8),
+  dreadplate: plateOf(0x705848),
+  ironplate: plateOf(0xb8b8d0),
   prismscale: { rows: ['..r..', '.yhg.', 'rghby', '.bgy.', '..b..'], colors: { r: 0xe85050, y: 0xf0d030, g: 0x50c870, b: 0x5090e8, h: 0xffffff } },
   rarecandy: { rows: ['w.ccc.w', 'wwchcww', 'w.ccc.w'], colors: { w: 0xf0f0f8, c: 0x6a50d8, h: 0xd0c8ff } },
   linkcable: { rows: ['kk.kk', 'k...k', 'c...c', 'c...c', '.ccc.'], colors: { k: 0x9898a8, c: 0x8a50c0 } },

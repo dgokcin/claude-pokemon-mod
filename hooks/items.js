@@ -2,6 +2,7 @@ import { ITEM_ART, stamp } from './art.js'
 import { rnd } from './effects/draw.js'
 import { GENS } from './dex.js'
 import { evolutionsOf } from './evolutions.js'
+import { TYPE_MONS } from './types.js'
 
 // The item bag, kept as plain data: { [item key]: count }. Knocked out wild mons drop
 // items, item and trade evolutions use them up, and Rare Candy raises a level. Every
@@ -36,6 +37,22 @@ export const ITEMS = [
   { key: 'deepseatooth', name: 'Deep Sea Tooth', gen: 3 },
   { key: 'deepseascale', name: 'Deep Sea Scale', gen: 3 },
   { key: 'prismscale', name: 'Prism Scale', gen: 5 },
+  { key: 'flameplate', name: 'Flame Plate', gen: 4 },
+  { key: 'splashplate', name: 'Splash Plate', gen: 4 },
+  { key: 'zapplate', name: 'Zap Plate', gen: 4 },
+  { key: 'meadowplate', name: 'Meadow Plate', gen: 4 },
+  { key: 'icicleplate', name: 'Icicle Plate', gen: 4 },
+  { key: 'fistplate', name: 'Fist Plate', gen: 4 },
+  { key: 'toxicplate', name: 'Toxic Plate', gen: 4 },
+  { key: 'earthplate', name: 'Earth Plate', gen: 4 },
+  { key: 'skyplate', name: 'Sky Plate', gen: 4 },
+  { key: 'mindplate', name: 'Mind Plate', gen: 4 },
+  { key: 'insectplate', name: 'Insect Plate', gen: 4 },
+  { key: 'stoneplate', name: 'Stone Plate', gen: 4 },
+  { key: 'spookyplate', name: 'Spooky Plate', gen: 4 },
+  { key: 'dracoplate', name: 'Draco Plate', gen: 4 },
+  { key: 'dreadplate', name: 'Dread Plate', gen: 4 },
+  { key: 'ironplate', name: 'Iron Plate', gen: 4 },
   { key: 'linkcable', name: 'Link Cable', gen: 1 },
   { key: 'rarecandy', name: 'Rare Candy', gen: 1 },
 ]
@@ -43,14 +60,17 @@ export const STONES = ['firestone', 'waterstone', 'thunderstone', 'leafstone', '
 export const RARE_CANDY = 'rarecandy'
 export const LINK_CABLE = 'linkcable'
 
-// A knockout drops an item one time in 5, or one in 3 for a thriving mon. A drop is Rare Candy one time in 15, a Link
-// Cable one in 12 of the rest, and otherwise one of the foe's own items: the stone for its
+// A knockout drops an item one time in 5, or one in 3 for a thriving mon. A drop is Rare
+// Candy one time in 15, a Link Cable one in 12 of the rest, a plate for the foe's type one
+// in 20 of the rest, and otherwise one of the foe's own items: the stone for its
 // type, or an item its family evolves with or that fits it, from a generation in the
 // wild. A foe with none drops nothing in its place.
 const DROP_ODDS = 1 / 5
 export const THRIVING_DROP_ODDS = 1 / 3
 const CANDY_ODDS = 1 / 15
 const CABLE_ODDS = 1 / 12
+// Only while gen 4 is in the wild, and never a plate you have already
+const PLATE_ODDS = 1 / 20
 // A main turn of two minutes or more turns up Rare Candy one time in 10
 export const LONG_TURN_CANDY_ODDS = 1 / 10
 const DROP_SALT = 0x17e5
@@ -136,18 +156,46 @@ const HELD_FAMILIES = {
   prismscale: ['feebas', 'milotic'],
 }
 
+// Arceus's plates, by the type each gives it, in the order of its forme folders
+export const PLATES = {
+  bug: 'insectplate',
+  dark: 'dreadplate',
+  dragon: 'dracoplate',
+  electric: 'zapplate',
+  fighting: 'fistplate',
+  fire: 'flameplate',
+  flying: 'skyplate',
+  ghost: 'spookyplate',
+  grass: 'meadowplate',
+  ground: 'earthplate',
+  ice: 'icicleplate',
+  poison: 'toxicplate',
+  psychic: 'mindplate',
+  rock: 'stoneplate',
+  steel: 'ironplate',
+  water: 'splashplate',
+}
+export const PLATE_KEYS = Object.values(PLATES)
+export const plateType = (plate) => Object.keys(PLATES).find((type) => PLATES[type] === plate) ?? null
+
+// The plates for a foe's types: one for each type it has but normal and fairy
+export const platesOf = (key) => Object.keys(PLATES).filter((type) => TYPE_MONS[type].includes(key)).map((type) => PLATES[type])
+
 export const itemGen = (key) => ITEMS.find((item) => item.key === key)?.gen ?? 1
 
-// Every item a foe may drop besides Rare Candy and a Link Cable while gens are in the wild
+// Every stone or held item a foe may drop while gens are in the wild
 export const dropsOf = (key, gens = GENS) =>
   [stoneOfType(key), ...Object.keys(HELD_FAMILIES).filter((item) => HELD_FAMILIES[item].includes(key))].filter((item) => item && gens.includes(itemGen(item)))
 
 // What a knocked out foe drops while gens are in the wild, or null for nothing, rolled
-// from its seed so the same foe always drops the same at the same odds
-export function dropOf(key, seed, { thriving = false, gens = GENS } = {}) {
+// from its seed so the same foe always drops the same at the same odds. A foe of two
+// types drops either's plate, and never one in owned.
+export function dropOf(key, seed, { thriving = false, gens = GENS, owned = [] } = {}) {
   if (rnd(seed, 4, DROP_SALT) >= (thriving ? THRIVING_DROP_ODDS : DROP_ODDS)) return null
   if (rnd(seed, 0, DROP_SALT) < CANDY_ODDS) return RARE_CANDY
   if (rnd(seed, 1, DROP_SALT) < CABLE_ODDS) return LINK_CABLE
+  const plates = platesOf(key).filter((plate) => gens.includes(itemGen(plate)) && !owned.includes(plate))
+  if (plates.length > 0 && rnd(seed, 6, DROP_SALT) < PLATE_ODDS) return plates[Math.floor(rnd(seed, 7, DROP_SALT) * plates.length)]
   const pool = dropsOf(key, gens)
   return pool.length > 0 ? pool[Math.floor(rnd(seed, 2, DROP_SALT) * pool.length)] : null
 }
