@@ -1,8 +1,14 @@
+import { EN } from './locales/en.js'
+import { FR } from './locales/fr.js'
+import { S } from './state.js'
+
 // The band speaks English or French. The plugin's language option picks one, or auto
 // follows Claude Code's own language setting, and English stands in for any other
-// language.
+// language. Every message comes from the current language's table, as t.<message>(...),
+// with names already in that language.
 
-export const LANGUAGES = ['en', 'fr']
+export const LOCALES = { en: EN, fr: FR }
+export const LANGUAGES = Object.keys(LOCALES)
 export const LANGUAGE_OPTIONS = ['auto', ...LANGUAGES]
 
 // Lowercase without accents or punctuation, so "Français" and "francais" read alike
@@ -34,3 +40,8 @@ export async function chosenLanguage($, option) {
     return 'en'
   }
 }
+
+export const locale = () => LOCALES[S.lang] ?? EN
+
+// t.wildFled(name) reads the message from the current language's table
+export const t = new Proxy({}, { get: (_, key) => locale()[key] })
