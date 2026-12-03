@@ -5,7 +5,8 @@
 // the generated frames match their mon's size and palette, every frame's eyes are
 // marked inside it, every mon has its eyes marked, the Pokédex holds every mon once
 // with a known tier, each species has one share of females, every item comes from a
-// generation, and each plate's type has mons and an Arceus forme.
+// generation, each plate's type has mons and an Arceus forme, and every mon, move, item,
+// berry, and type has a French name.
 //
 // node scripts/check-data.mjs
 
@@ -17,6 +18,8 @@ import { SEX_LISTS, SEXES, sexedSprite } from '../hooks/genders.js'
 import { SHINYLESS, SPRITES } from '../hooks/frames.js'
 import { MAX_LEVEL, levelAt, xpAt } from '../hooks/levels.js'
 import { ITEMS, PLATES } from '../hooks/items.js'
+import { BERRIES } from '../hooks/art.js'
+import { BERRIES as BERRIES_FR, ITEMS as ITEMS_FR, MOVES as MOVES_FR, SPECIES, TYPES as TYPES_FR } from '../hooks/locales/names-fr.js'
 import { MOVE_FX, MOVES } from '../hooks/moves.js'
 import { TYPE_MONS } from '../hooks/types.js'
 import { displayName } from '../hooks/names.js'
@@ -140,6 +143,13 @@ for (const mon of DEX) if (!TIERS[tierOf(mon)]) fail(`${mon} has unknown tier ${
 const sexed = [SEX_LISTS.GENDERLESS, ...Object.values(SEX_LISTS.FEMALE_EIGHTHS)].flat()
 for (const key of sexed) if (!DEX.includes(key)) fail(`${key} has a share of females but isn't a Pokédex entry`)
 if (new Set(sexed).size !== sexed.length) fail('a species has two shares of females')
+
+// Every mon, move, item, berry, and type has its French name
+for (const mon of DEX) if (!SPECIES[mon]) fail(`${mon} has no French name`)
+for (const name of Object.keys(MOVE_FX)) if (!MOVES_FR[name]) fail(`move ${name} has no French name`)
+for (const item of ITEMS) if (!ITEMS_FR[item.key]) fail(`${item.key} has no French name`)
+for (const berry of BERRIES) if (!BERRIES_FR[berry.name]) fail(`${berry.name} has no French name`)
+for (const type of Object.keys(TYPE_MONS)) if (!TYPES_FR[type]) fail(`type ${type} has no French name`)
 
 if (problems.length > 0) {
   for (const problem of problems) console.error(problem)

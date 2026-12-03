@@ -634,6 +634,8 @@ claude --plugin-dir .                            # live-reloading session
 | `hooks/crew.js` | The party mons out of those balls: lanes, strolling, coming out, and going back in |
 | `hooks/dex.js` | The Pokédex, and how rare each mon is in the wild |
 | `hooks/types.js` | The mons of each type, for the plate a foe drops |
+| `hooks/i18n.js` | The band's language, English or French, picked by the plugin's language option or Claude Code's setting |
+| `hooks/locales/names-fr.js` | The French names of the mons, moves, items, berries, and types, from PokéAPI |
 | `hooks/genders.js` | Each species' share of females, a mon's sex, its mark, and the sprite it shows for it |
 | `hooks/wild.js` | A wild mon's visit: walking in, battle, throws, and fleeing |
 | `hooks/zoom.js` | Shrinks the band to its size and to fit a short pane |
