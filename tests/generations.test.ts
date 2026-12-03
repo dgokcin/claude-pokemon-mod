@@ -1,7 +1,7 @@
 import { expect, mock } from 'claude-code/testing'
 import { DEX, dexKey, dexOf, GENS, genOf, pickWild, wildGensOf } from '../hooks/dex.js'
 import { SPRITES } from '../hooks/frames.js'
-import { dropOf, dropsOf, findItem, stoneOfType } from '../hooks/items.js'
+import { dropOf, dropsOf, findItem, itemGen, stoneOfType } from '../hooks/items.js'
 import { test, BAND, THEIRS, startedWith, ANSWERED, toastsOf, spawnOf, runningAgents, inBattle, weaken, run } from './helpers.ts'
 
 // Diglett's idle GIF, served for every file of a fetched mon
@@ -246,6 +246,20 @@ test('a foe drops the held items its family evolves with, beside its type stone'
   expect(dropsOf('pidgey')).toEqual([])
   const magmar = new Set(Array.from({ length: 4000 }, (_, seed) => dropOf('magmar', seed)))
   expect([...magmar].sort()).toEqual(['firestone', 'linkcable', 'magmarizer', 'rarecandy', null].sort())
+})
+
+test('a foe drops only items from generations in the wild, whatever its own gen, and Link Cable and Rare Candy always', () => {
+  expect(itemGen('dawnstone')).toBe(4)
+  expect(itemGen('prismscale')).toBe(5)
+  expect(dropsOf('ralts')).toEqual(['dawnstone'])
+  expect(dropsOf('ralts', [1, 2, 3, 5])).toEqual([])
+  // A gen 1 foe's gen 4 item goes with gen 4, its stone stays
+  expect(dropsOf('magmar', [1, 2, 3])).toEqual(['firestone'])
+  expect(dropsOf('feebas', [1, 2, 3, 4])).toEqual(['waterstone'])
+  const off = new Set(Array.from({ length: 4000 }, (_, seed) => dropOf('ralts', seed, { gens: [1, 2, 3, 5] })))
+  expect([...off].sort()).toEqual(['linkcable', 'rarecandy', null].sort())
+  const on = new Set(Array.from({ length: 4000 }, (_, seed) => dropOf('ralts', seed)))
+  expect([...on].sort()).toEqual(['dawnstone', 'linkcable', 'rarecandy', null].sort())
 })
 
 // Local noon and midnight, for evolutions that go by the time of day

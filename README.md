@@ -441,7 +441,9 @@ caught, but 1 time in 5, or 1 in 3 while your mon is thriving, an item pops out 
 stone for the foe's type, like a Fire Stone from a Vulpix or a Thunder Stone from a
 Voltorb, or a held item its family evolves with or that fits it, like a Magmarizer from a
 Magmar or a Metal Coat from a Steel type. About 1 drop in 13 is a Link Cable instead, and 1 in 15 a Rare Candy. A foe with
-no stone type, like a Pidgey, only ever drops a Link Cable or Rare Candy.
+no stone type, like a Pidgey, only ever drops a Link Cable or Rare Candy. An item drops
+only while the generation it came in is in the wild, so with gen 4 off no foe drops a Dawn
+Stone or a Magmarizer, though the ones in your bag still work.
 Main turns of two minutes or more turn up a Rare Candy 1 time in 10 too.
 Every 10 to 15 s the foe plays one of its own moves at the mon, which flinches and puts
 its next move off.

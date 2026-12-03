@@ -9,7 +9,7 @@
 // node scripts/check-data.mjs
 
 import { effectOf } from '../hooks/attacks.js'
-import { DEX, LEGENDARY, RARE, TIERS, dexKey, tierOf } from '../hooks/dex.js'
+import { DEX, GENS, LEGENDARY, RARE, TIERS, dexKey, tierOf } from '../hooks/dex.js'
 import { BABIES, EVOLUTIONS, evolutionsOf } from '../hooks/evolutions.js'
 import { EYES, eyesOf } from '../hooks/eyes.js'
 import { SEX_LISTS, SEXES, sexedSprite } from '../hooks/genders.js'
@@ -113,6 +113,8 @@ for (const mon of mons) {
     }
   }
 }
+
+for (const item of ITEMS) if (!GENS.includes(item.gen)) fail(`item ${item.key} comes from unknown gen ${item.gen}`)
 
 if (new Set(DEX).size !== DEX.length) fail('the Pokédex lists a mon twice')
 for (const mon of DEX) if (!SPRITES[mon]) fail(`Pokédex entry ${mon} has no sprites`)
