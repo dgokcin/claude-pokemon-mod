@@ -1,5 +1,6 @@
 import { expect } from 'claude-code/testing'
 import { pickWild } from '../hooks/dex.js'
+import { levelEvolutionOf, preEvolutionOf, startLevel } from '../hooks/evolutions.js'
 import { femaleEighthsOf, fixedSexOf, randomSex, sexedSprite, withSexMark } from '../hooks/genders.js'
 import { test, BAND, ANSWERED, startedWith, inBattle, weaken, catchFoe, toastsOf, WEAK, run } from './helpers.ts'
 
@@ -122,4 +123,32 @@ test('an evolution keeps the mon\'s sex and shows its sprite for it, a male Wyna
   expect(saved.mon).toBe('wobbuffet_male')
   expect(saved.stats.wobbuffet_male.sex).toBe('male')
   expect(await run($, 'stats')).toMatch(/^Wobbuffet ♂, Lv\. 15,/)
+})
+
+test('a Dawn Stone makes a male Kirlia Gallade, and a female Kirlia says only a male can', async ($, on) => {
+  const kirlia = (sex: string) => ({ trainer: false, mon: 'kirlia', bag: { dawnstone: 1 }, stats: { kirlia: { xp: 20 ** 3, sex } } })
+  const saved: Record<string, any> = kirlia('female')
+  const { clock } = await startedWith($, on, saved, 0)
+  expect(await run($, 'stats')).toMatch(/ Can become Gardevoir at Lv\. 30\. /)
+  expect(await run($, 'evolve gallade')).toBe('Only a male Kirlia can become Gallade.')
+  expect(await run($, 'use dawn stone')).toBe('Only a male Kirlia can become Gallade.')
+  saved.stats.kirlia.sex = 'male'
+  await run($, 'kirlia')
+  expect(await run($, 'stats')).toMatch(/ Can become Gardevoir at Lv\. 30 or Gallade with a Dawn Stone\. /)
+  expect(await run($, 'use dawn stone')).toBe('You use a Dawn Stone on Kirlia.')
+  await clock.advance(7100)
+  expect(saved.mon).toBe('gallade')
+  expect(saved.stats.gallade.sex).toBe('male')
+  expect(saved.bag).toEqual({})
+})
+
+test('Burmy at 20 becomes the Wormadam of its cloak when female and Mothim when male, and a Dawn Stone makes only a female Snorunt Froslass', () => {
+  expect(levelEvolutionOf('burmy_sandy', 'female')).toEqual({ into: 'wormadam_sandy', level: 20, sex: 'female' })
+  expect(levelEvolutionOf('burmy_sandy', 'male')).toEqual({ into: 'mothim', level: 20, sex: 'male' })
+  expect(levelEvolutionOf('burmy_trash', null)).toBeNull()
+  expect(startLevel('wormadam_trash')).toBe(20)
+  expect(preEvolutionOf('mothim')).toBe('burmy_plant')
+  expect(levelEvolutionOf('snorunt', 'female')?.into).toBe('glalie')
+  expect(levelEvolutionOf('combee_male', 'male')).toBeNull()
+  expect(levelEvolutionOf('combee_female', 'female')?.into).toBe('vespiquen')
 })

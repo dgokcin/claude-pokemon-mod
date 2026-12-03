@@ -11,7 +11,7 @@ import { CREW_SIZE, crewThinking, crewToolEnds, crewToolStarts, isOut, joinCrew 
 import { CUSTOM_PREFIX, fetchMon } from './custom.js'
 import { DEX, dexKey, FIRST_GEN, GENS, genOf, isCaught, mergedDexEntry, pickWild, tierOf, wildGensOf } from './dex.js'
 import { catchCommand, foeMoves, roarCommand, runawayFoe, wildMoves, wildName } from './encounter.js'
-import { isPlainLevel, levelUpEvolutionOf, startLevel, timeOfDay, unmetOf } from './evolutions.js'
+import { evolutionsOf, isPlainLevel, levelUpEvolutionOf, startLevel, timeOfDay, unmetOf } from './evolutions.js'
 import { SPRITES } from './frames.js'
 import { femaleEighthsOf, SEXES, sexedSprite, sexFor } from './genders.js'
 import {
@@ -200,6 +200,10 @@ async function levelUpEvolution($) {
 async function evolveCommand($, wanted) {
   const name = nameOf(S.mon)
   const entries = ownEvolutionsOf(S.mon)
+  if (wanted && !entries.some((entry) => moveKey(entry.into) === moveKey(wanted))) {
+    const other = otherSexReply((entry) => moveKey(entry.into) === moveKey(wanted))
+    if (other) return other
+  }
   if (entries.length === 0) return { text: name + ' doesn\'t evolve.' }
   if (S.attack || S.food) return { text: name + ' is busy right now.' }
   const picked = wanted ? entries.filter((entry) => moveKey(entry.into) === moveKey(wanted)) : entries
@@ -231,6 +235,13 @@ async function evolveCommand($, wanted) {
   if (entry.holds) return { text: 'You trade ' + name + ' holding ' + withArticle(entry.holds) + ' to a friend, and they trade it right back.' }
   if (entry.trade) return { text: 'You trade ' + name + ' to a friend, and they trade it right back.' }
   return { text: 'You let ' + name + ' evolve.' }
+}
+
+// What the shown mon says when asked for an evolution only the other sex has, like "Only a
+// male Kirlia can become Gallade.", or null when no such evolution matches
+function otherSexReply(matches) {
+  const entry = evolutionsOf(S.mon).find((e) => e.sex && e.sex !== sexOf(S.mon) && matches(e))
+  return entry ? { text: 'Only a ' + entry.sex + ' ' + displayName(S.mon) + ' can become ' + displayName(entry.into) + '.' } : null
 }
 
 // Send the foe off, with a toast unless quiet. One still calling just doesn't come, and
@@ -919,7 +930,7 @@ async function useCommand($, rest) {
   if (isDown()) return downReply()
   // Of the evolutions the item takes part in, the first the bag has everything for
   const uses = ownEvolutionsOf(S.mon).filter((e) => itemsFor(e).includes(item))
-  if (uses.length === 0) return { text: nameOf(S.mon) + ' can\'t use ' + withArticle(itemName(item)) + '.' }
+  if (uses.length === 0) return otherSexReply((e) => itemsFor(e).includes(item)) ?? { text: nameOf(S.mon) + ' can\'t use ' + withArticle(itemName(item)) + '.' }
   const bag = await loadBag($)
   const entry = uses.find((e) => itemsFor(e).every((key) => bag[key])) ?? uses[0]
   return evolveCommand($, entry.into)

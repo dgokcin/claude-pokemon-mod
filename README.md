@@ -327,6 +327,11 @@ full hearts on a level-up, and Eevee becomes Espeon that way by day and Umbreon 
 Mime Jr. and Bonsly need to know Mimic, and Mantyke needs a Remoraid in your party. A
 cancelled one waits for the next level-up that meets its needs.
 
+A few evolutions need a mon of one sex: a Dawn Stone makes a male Kirlia Gallade and a
+female Snorunt Froslass, and asking another Kirlia or Snorunt for it only says which sex
+can. Burmy at 20 becomes the Wormadam of its cloak if female, and Mothim if male, and only
+a female Combee becomes Vespiquen.
+
 Each mon is male or female, by its species' share of females in the games: 1 Charmander
 in 8 is female, every Chansey is, and Magnemite, Staryu, Ditto, and most legendaries have
 no sex. A wild mon's sex is drawn when it shows up and stays with it once caught, and a
