@@ -39,11 +39,12 @@ export const STONES = ['firestone', 'waterstone', 'thunderstone', 'leafstone', '
 export const RARE_CANDY = 'rarecandy'
 export const LINK_CABLE = 'linkcable'
 
-// A knockout drops an item one time in 5. A drop is Rare Candy one time in 15, a Link
+// A knockout drops an item one time in 5, or one in 3 for a thriving mon. A drop is Rare Candy one time in 15, a Link
 // Cable one in 12 of the rest, and otherwise one of the foe's own items: the stone for its
 // type, or an item its family evolves with or that fits it. A foe with none drops nothing
 // in its place.
 const DROP_ODDS = 1 / 5
+export const THRIVING_DROP_ODDS = 1 / 3
 const CANDY_ODDS = 1 / 15
 const CABLE_ODDS = 1 / 12
 // A main turn of two minutes or more turns up Rare Candy one time in 10
@@ -135,9 +136,9 @@ const HELD_FAMILIES = {
 export const dropsOf = (key) => [stoneOfType(key), ...Object.keys(HELD_FAMILIES).filter((item) => HELD_FAMILIES[item].includes(key))].filter(Boolean)
 
 // What a knocked out foe drops, or null for nothing, rolled from its seed so the same foe
-// always drops the same
-export function dropOf(key, seed) {
-  if (rnd(seed, 4, DROP_SALT) >= DROP_ODDS) return null
+// always drops the same at the same odds
+export function dropOf(key, seed, { thriving = false } = {}) {
+  if (rnd(seed, 4, DROP_SALT) >= (thriving ? THRIVING_DROP_ODDS : DROP_ODDS)) return null
   if (rnd(seed, 0, DROP_SALT) < CANDY_ODDS) return RARE_CANDY
   if (rnd(seed, 1, DROP_SALT) < CABLE_ODDS) return LINK_CABLE
   const pool = dropsOf(key)

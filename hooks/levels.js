@@ -18,8 +18,9 @@ export function levelAt(xp) {
   return level
 }
 
-// Care multiplies XP by 0.5 when both meters (0 to 100) are empty and 1.5 when both are full
-export const careOf = (food, happiness) => 0.5 + (food + happiness) / 200
+// Care multiplies XP by 1 when both meters (0 to 100) are empty and 1.5 when both are
+// full, so care adds a bonus and neglect only misses it
+export const careOf = (food, happiness) => 1 + (food + happiness) / 400
 
 // A turn earns more XP at a higher level and with more care. Its length adds up to
 // double the XP, reached at LONG_TURN_MS.

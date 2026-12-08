@@ -113,6 +113,7 @@ export const TIERS = {
 
 const STAGE_TIERS = ['common', 'uncommon', 'rare']
 const SHINY_ODDS = 1 / 128
+export const THRIVING_SHINY_ODDS = 1 / 64
 // Each species' other sprites, the forms and genders a wild one may turn up as
 const FORMS = {}
 for (const [form, base] of Object.entries(BASE_FORM)) (FORMS[base] ??= []).push(form)
@@ -137,8 +138,9 @@ export function tierOf(mon) {
 const BY_TIER = Object.fromEntries(Object.keys(TIERS).map((tier) => [tier, DEX.filter((mon) => tierOf(mon) === tier)]))
 
 // A tier by weight, a mon from it, then one of its sprites. A mon with no shiny sprite is
-// never shiny. random() returns a number in [0, 1).
-export function pickWild(random) {
+// never shiny, and one met by a thriving mon is shiny twice as often. random() returns a
+// number in [0, 1).
+export function pickWild(random, { thriving = false } = {}) {
   const total = Object.values(TIERS).reduce((sum, { weight }) => sum + weight, 0)
   let roll = random() * total
   const tier = Object.keys(TIERS).find((name) => (roll -= TIERS[name].weight) < 0) ?? 'common'
@@ -146,7 +148,7 @@ export function pickWild(random) {
   const key = pool[Math.floor(random() * pool.length)]
   const forms = FORMS[key] ?? []
   const mon = forms.length > 0 ? (forms[Math.floor(random() * (forms.length + 1))] ?? key) : key
-  const variant = !SHINYLESS.has(mon) && random() < SHINY_ODDS ? 'shiny' : 'default'
+  const variant = !SHINYLESS.has(mon) && random() < (thriving ? THRIVING_SHINY_ODDS : SHINY_ODDS) ? 'shiny' : 'default'
   return { mon, variant, key, tier, level: startLevel(mon) }
 }
 

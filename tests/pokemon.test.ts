@@ -1,11 +1,13 @@
 import { expect, mock, test } from 'claude-code/testing'
-import { DEX, genOf } from '../hooks/dex.js'
+import { DEX, genOf, pickWild } from '../hooks/dex.js'
 import { DOT_EYED, closedEyes, eyesOf, keptEyesOf, pupilsOf } from '../hooks/eyes.js'
 import { DIZZY_COLORS, faintedPalette, faintedRows } from '../hooks/faint.js'
 import { SPRITES } from '../hooks/frames.js'
 import { atCenter, CENTER_ROWS, centerPhase, centerSpan, centerStamps, JOY_COLORS, recallFlash, recallTint } from '../hooks/joy.js'
 import { dropOf, dropsOf, findItem, stoneOfType } from '../hooks/items.js'
+import { careOf } from '../hooks/levels.js'
 import { encodePng } from '../hooks/png.js'
+import { newWild, thrownWild } from '../hooks/wild.js'
 import { zoomedPixel } from '../hooks/zoom.js'
 
 const BAND = {
@@ -1271,6 +1273,60 @@ test('care scales XP, so the same turn earns more at full meters than at empty o
   await $.command.run({ command: 'pokemon', args: 'bulbasaur' })
   await $.turn.complete(ANSWERED)
   expect(saved.stats.abra.xp - START_XP).toBeGreaterThan(saved.stats.bulbasaur.xp - START_XP)
+})
+
+test('care adds up to half again as much XP, and empty meters take none away', () => {
+  expect(careOf(0, 0)).toBe(1)
+  expect(careOf(100, 100)).toBe(1.5)
+})
+
+// The meter's value as saved, rounded past the drain between turns
+const meterIn = (saved: Record<string, any>, key: string): number => Math.round(saved.stats.abra[key].value)
+
+test('answered turns top up food and happiness, but only to three icons', async ($, on) => {
+  on('turn.complete', () => ({ text: '' }))
+  const saved: Record<string, any> = { stats: { abra: { food: { value: 0, at: 0 }, happiness: { value: 0, at: 0 } } } }
+  await startedWith($, on, saved, 0)
+  await $.turn.complete(ANSWERED)
+  expect([meterIn(saved, 'food'), meterIn(saved, 'happiness')]).toEqual([4, 3])
+  await $.turn.complete({ ...ANSWERED, reason: 'aborted', isAborted: true })
+  expect([meterIn(saved, 'food'), meterIn(saved, 'happiness')]).toEqual([4, 3])
+  await $.turn.complete({ ...ANSWERED, agentId: 'sub1' })
+  expect(meterIn(saved, 'happiness')).toBe(5)
+  for (let k = 0; k < 30; k++) await $.turn.complete(ANSWERED)
+  expect([meterIn(saved, 'food'), meterIn(saved, 'happiness')]).toEqual([60, 60])
+})
+
+test('work leaves a meter over three icons where it is, and feeds nothing with needs off', async ($, on) => {
+  on('turn.complete', () => ({ text: '' }))
+  const saved: Record<string, any> = { stats: { abra: { food: { value: 90, at: 0 }, happiness: { value: 10, at: 0 } } } }
+  await startedWith($, on, saved, 0)
+  await $.turn.complete(ANSWERED)
+  expect([meterIn(saved, 'food'), meterIn(saved, 'happiness')]).toEqual([90, 13])
+  await $.command.run({ command: 'pokemon', args: 'needs' })
+  await $.turn.complete(ANSWERED)
+  expect(meterIn(saved, 'happiness')).toBe(13)
+})
+
+test('a thriving mon\'s knockouts drop more, its balls hold better, and its wild mons are shiny more often', () => {
+  const seeds = Array.from({ length: 2000 }, (_, i) => i * 7919 + 1)
+  const drops = (thriving: boolean) => seeds.filter((seed) => dropOf('pidgey', seed, { thriving }) !== null)
+  expect(drops(false).every((seed) => dropOf('pidgey', seed, { thriving: true }) !== null)).toBe(true)
+  expect(drops(true).length).toBeGreaterThan(drops(false).length * 1.4)
+
+  const pick = { mon: 'pidgey', variant: 'default', key: 'pidgey', tier: 'common', level: 5 }
+  const catches = (thriving: boolean) => seeds.filter((seed) => thrownWild({ ...newWild(pick, seed), hp: 50 }, 0, 0, { thriving }).throw.caught).length
+  expect(catches(true)).toBeGreaterThan(catches(false))
+
+  // Rolls for the tier, the mon (Bulbasaur, with no other forms), then a shiny roll
+  // between the two odds, which is shiny only for a thriving mon
+  const rolls = (shiny: number) => {
+    const values = [0, 0, shiny]
+    let k = 0
+    return () => values[k++] ?? 0
+  }
+  expect(pickWild(rolls(0.01)).variant).toBe('default')
+  expect(pickWild(rolls(0.01), { thriving: true }).variant).toBe('shiny')
 })
 
 test('a level-up evolves Charmander into Charmeleon, and its record moves along', { timeoutMs: 30000 }, async ($, on) => {
@@ -3352,7 +3408,7 @@ test('/pokemon kill faints the shown mon only with debug on, and loses it under 
   saved.debug = true
   expect(await run($, 'kill')).toBe('Spoon fainted.')
   expect(toasts).toContain('Spoon fainted! /pokemon revive takes it to a Pokémon Center.')
-  expect(saved.stats.abra.fainted).toEqual({ ms: 0, at: expect.any(Number) })
+  expect(saved.stats.abra.fainted).toEqual({ at: expect.any(Number) })
   expect(await run($, 'kill')).toBe('Spoon has fainted. /pokemon revive takes it to a Pokémon Center.')
   await run($, 'pidgey')
   await run($, 'nuzlocke')
@@ -3970,20 +4026,18 @@ async function advanceMinutes(clock, minutes: number) {
   for (let left = minutes; left > 0; left -= 3) await clock.advance(Math.min(left, 3) * MINUTE)
 }
 
-test('a mon faints after three hours of open time at empty meters, and closed time and a session\'s first ten minutes don\'t count', { timeoutMs: 60000 }, async ($, on) => {
+test('a mon faints after a day of open time at empty meters, and closed time and a session\'s first ten minutes don\'t count', { timeoutMs: 60000 }, async ($, on) => {
   const toasts = toastsOf(on)
-  // A minute short of three hours at empty meters, then four hours with Claude Code closed
-  const saved: Record<string, any> = { stats: { abra: { food: EMPTY, happiness: EMPTY, starving: { ms: 3 * HOUR - MINUTE, at: 0 } } }, seenAt: 0 }
+  // A minute short of a day at empty meters, then four hours with Claude Code closed
+  const saved: Record<string, any> = { stats: { abra: { food: EMPTY, happiness: EMPTY, starving: { ms: 24 * HOUR - MINUTE, at: 0 } } }, seenAt: 0 }
   const { clock } = await startedWith($, on, saved, 4 * HOUR)
   await advanceMinutes(clock, 9)
   expect(await run($, '')).not.toContain('fainted')
-  expect(saved.stats.abra.starving.ms).toBe(3 * HOUR - MINUTE)
+  expect(saved.stats.abra.starving.ms).toBe(24 * HOUR - MINUTE)
   await advanceMinutes(clock, 3)
   expect(await run($, '')).toMatch(/^Showing default Abra Lv\. 5, fainted, /)
   expect(toasts).toContain('Abra fainted! /pokemon revive takes it to a Pokémon Center.')
-  // It faints a minute past the grace, so the runaway clock has counted the rest
-  expect(saved.stats.abra.fainted).toEqual({ ms: expect.any(Number), at: expect.any(Number) })
-  expect(saved.stats.abra.fainted.ms).toBeLessThanOrEqual(2 * MINUTE)
+  expect(saved.stats.abra.fainted).toEqual({ at: expect.any(Number) })
   expect(saved.stats.abra.starving).toBeUndefined()
 })
 
@@ -4167,19 +4221,16 @@ test('/pokemon needs off stops the faint clock, and turning it back on doesn\'t 
   expect(await run($, '')).toContain('Pidgey Lv. 5, fainted, ')
 })
 
-test('a mon left fainted for a day of open time runs away, and the band shows the next mon in the box', { timeoutMs: 60000 }, async ($, on) => {
+test('a fainted mon waits for a revive however long it lies there, and never runs away', { timeoutMs: 60000 }, async ($, on) => {
   const toasts = toastsOf(on)
+  // A record from before, a minute short of the day that used to send it off
   const abra = { xp: 35 ** 3, nickname: 'Spoon', food: EMPTY, happiness: EMPTY, fainted: { ms: 24 * HOUR - MINUTE, at: 0 } }
   const saved: Record<string, any> = { stats: { abra, pikachu: { xp: 10 ** 3, parked: true } }, seenAt: 0 }
   const { clock } = await startedWith($, on, saved, 4 * HOUR)
   await advanceMinutes(clock, 12)
-  expect(toasts).toContain('Spoon ran away! It may turn up in the wild. Pikachu takes its place.')
-  expect(saved.mon).toBe('pikachu')
-  expect(saved.stats.abra).toEqual({
-    xp: 35 ** 3, nickname: 'Spoon', food: expect.any(Object), happiness: expect.any(Object), ranAway: { at: expect.any(Number), variant: 'default' }, parked: true,
-  })
-  expect(await run($, 'abra')).toBe('Spoon ran away. It may turn up in the wild.')
-  expect(await run($, 'box')).toBe('2 mons in your box:\nSpoon (Abra), Lv. 35 (ran away)\nPikachu, Lv. 10 ●●●●○ ♥♥♥♥♡ (active)')
+  expect(toasts.some((text) => text.includes('ran away'))).toBe(false)
+  expect(saved.stats.abra.ranAway).toBeUndefined()
+  expect(await run($, '')).toMatch(/^Showing default Spoon Lv\. 35, fainted, /)
 })
 
 test('with no other mon in the box, the band says the mon ran away', async ($, on) => {
@@ -4246,7 +4297,7 @@ test('/pokemon nuzlocke makes a faint final: the mon is lost, marked † in the 
 
 test('with nuzlocke on, a mon is lost where it would faint, and the band shows the next one', { timeoutMs: 60000 }, async ($, on) => {
   const toasts = toastsOf(on)
-  const abra = { food: EMPTY, happiness: EMPTY, starving: { ms: 3 * HOUR - MINUTE, at: 0 } }
+  const abra = { food: EMPTY, happiness: EMPTY, starving: { ms: 24 * HOUR - MINUTE, at: 0 } }
   const saved: Record<string, any> = { nuzlocke: true, stats: { abra, pikachu: { xp: 10 ** 3, parked: true } }, seenAt: 0 }
   const { clock } = await startedWith($, on, saved, 4 * HOUR)
   await advanceMinutes(clock, 12)
@@ -4584,8 +4635,8 @@ test('a party mon earns half XP for its own subagent\'s answered turns, and evol
   await $.agent.spawn(spawnOf('t2'))
   await clock.advance(4000)
   await $.turn.complete({ ...ANSWERED, agentId: 'agent-t2' })
-  // Half of 10 + 2 x 15, 1.25 times for a 30 s turn, 1.3 times at 80% meters
-  expect(saved.stats.charmander.xp).toBe(16 ** 3 - 5 + 33)
+  // Half of 10 + 2 x 15, 1.25 times for a 30 s turn, 1.4 times at 80% meters
+  expect(saved.stats.charmander.xp).toBe(16 ** 3 - 5 + 35)
   expect(saved.stats.charmander.evolveReady).toBe(true)
   expect(saved.stats.abra.xp).toBe(20 ** 3)
   expect(toasts).toContain('Charmander grew to Lv. 16 working beside Abra!')
