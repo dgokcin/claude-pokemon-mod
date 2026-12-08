@@ -38,7 +38,7 @@ Then pick your starter, like `/pokemon charmander`. Bulbasaur, Charmander, Squir
 - ❗ **It tells you when Claude needs you.** A red "!" for questions, plan approvals, and permission prompts.
 - 💦 **It flinches when a tool fails.** A shake and a sweat drop, so you notice.
 - 📈 **It levels up as you ship.** Every answered turn earns XP, and mons evolve at their levels from the games.
-- 🫐 **It needs you too.** Feed it and pet it, or it gets hungry and lonely. Leave it long enough and it faints, and then it runs away.
+- 🫐 **It thrives when you care.** Your work keeps it fed and happy up to three icons. Berries and pets fill the rest, and a mon with every icon full levels faster, catches better, finds more items, and meets more shinies.
 - 🎒 **You start with one starter.** Bulbasaur, Charmander, Squirtle, or Pikachu. Every other mon has to be caught.
 - 🌿 **Wild Pokémon show up, and they fight back.** Your work wears them down while they strike your mon with their own moves, and each strike costs it some happiness, more while you leave the foe alone. Once one is weak, `/pokemon catch` fills your Pokédex. Knock it out instead, and now and then it drops an item for your bag.
 - ⚡ **It fights.** 135 moves from gen 1, each with its own pixel animation.
@@ -122,7 +122,7 @@ Then pick your starter, like `/pokemon charmander`. Bulbasaur, Charmander, Squir
 | `/pokemon nuzlocke` | Toggle nuzlocke (off by default, saved across sessions). On, a mon that faints is gone for good |
 | `/pokemon trainer` | Toggle trainer mode (on by default, saved across sessions). On, `/pokemon <mon>` shows only mons in your box, so the rest have to be caught in the wild. The mons already in your box stay. An empty box, or one whose mons are all gone, picks one starter: Bulbasaur, Charmander, Squirtle, or Pikachu. Mons fetched with `/pokemon new` stay free to show. Off, `/pokemon <mon>` shows any mon |
 | `/pokemon sleep` | Tuck the mon in, so its meters drain slower until Claude starts working in a session showing it. Run it again to wake it |
-| `/pokemon needs` | Toggle food and happiness (on by default). Off, the faint and runaway clocks stop too |
+| `/pokemon needs` | Toggle food and happiness (on by default). Off, the faint clock stops too |
 | `/pokemon sync` | Toggle syncing the mon across sessions (off by default, saved across sessions). On, every open session switches to the mon picked last in any of them, fetched mons included. Off, each session keeps its own |
 | `/pokemon autoevolve` | Toggle level evolutions starting on their own once idle (on by default). Off, the mon waits for `/pokemon evolve` |
 | `/pokemon emoji` | Toggle emoji meters, 🍓 and 💗 instead of ● and ♥ (off by default, saved across sessions) |
@@ -176,7 +176,7 @@ Then pick your starter, like `/pokemon charmander`. Bulbasaur, Charmander, Squir
 | 5 minutes with no activity | Falls asleep with pixel Zs | `prompt.edit`, `prompt.submit`, turns |
 | Food or happiness under 30% | Thinks of a berry (hungry) or a heart (lonely). Walks slower when hungry | |
 | Happiness at 80% or more | Hops for joy every 20 to 40 s | |
-| Both meters empty for 3 hours of open time | Faints, and runs away after 24 more unless you revive it | `$.clock`, the shared `stats` store key |
+| Both meters empty for 24 hours of open time | Faints, and waits for `/pokemon revive` | `$.clock`, the shared `stats` store key |
 
 Some organizations run a policy plugin that blocks `classic.*` events from user plugins.
 Under one, the "!" still shows for questions, plan approval, and the idle minute, but not
@@ -191,8 +191,12 @@ Two meters sit at the bottom right of the band. Each icon is 20%.
 
 | Meter | Icons | Empties from full in | Filled by |
 | --- | --- | --- | --- |
-| Food | `●●●○○` | 8 hours | `/pokemon feed`: +20 |
-| Happiness | `♥♥♥♥♥`, the last two dimmed | 12 hours | `/pokemon pet`: +25, `/pokemon feed`: +5 |
+| Food | `●●●○○` | 8 hours | `/pokemon feed`: +20, an answered turn: +4 up to 60% |
+| Happiness | `♥♥♥♥♥`, the last two dimmed | 12 hours | `/pokemon pet`: +25, `/pokemon feed`: +5, an answered turn: +3 and a subagent's: +2, up to 60% |
+
+Work keeps the mon going on its own. Each answered turn tops up its food and happiness,
+and each answered subagent turn its happiness, but only to three icons. The last two take
+berries and pets, and a meter already over three icons stays where it is.
 
 The icons are plain text, one column each. Empty hearts are a dimmed `♥`, because many
 fonts lack `♡` and borrow it from another font at another size. If your terminal draws
@@ -203,9 +207,13 @@ The meters drain at a quarter speed while Claude Code is closed. Only the mons o
 drain, so the others in your box keep their meters until you pick them again. Each open
 session shows its own mon, but level, meters, nickname, and sleep belong to the mon, so
 sessions showing the same one share them. Asleep with `/pokemon sleep`, food drains at
-half speed and happiness at a quarter. A new mon starts at 80%. The meters scale the XP a
-turn earns, from half when both are empty to one and a half when both are full.
-`/pokemon needs` turns them off, and XP then ignores them.
+half speed and happiness at a quarter. A new mon starts at 80%. The meters add to the XP a
+turn earns, from nothing extra when both are empty to half again when both are full.
+
+A mon with every icon of both meters full is thriving. Its knockouts drop an item 1 time
+in 3 instead of 1 in 5, its balls hold 25% better, and the wild mons it meets are shiny 1
+in 64 instead of 1 in 128. `/pokemon needs` turns the meters off, and XP and the perks
+then ignore them.
 
 A wild mon's strikes take happiness too, from a quarter heart to a whole one, but never
 below one heart, as told under Wild encounters.
@@ -252,7 +260,7 @@ party mon's ball pops. `/pokemon pane` follows the same rule in the pane's width
 <details>
 <summary>Fainting, running away, and nuzlocke</summary>
 
-A mon left with both meters empty for 3 hours of open session time faints. Time with
+A mon left with both meters empty for 24 hours of open session time faints. Time with
 Claude Code closed or the laptop asleep never counts, and each session gives the mon 10
 minutes from when it first shows it before the clock runs, so a mon you come back to
 after a weekend is hungry but still yours to feed. Feeding or petting it before then
@@ -265,11 +273,10 @@ ball, and the band shows Nurse Joy, as she looks in FireRed and LeafGreen, behin
 counter with the ball in the healing machine, flashing to its jingle. After 5 minutes of
 open time she bows, and the mon bursts back out of its ball at 50% food and 30%
 happiness. You can switch to another mon meanwhile, and the fainted one stays fainted
-in your box.
+in your box, however long it waits.
 
-Left fainted for 24 hours of open session time, it runs away. Its record stays in your
-box, marked "ran away", with its level, XP, and nickname, and the band shows your
-highest level mon instead, or a line saying it ran away. The first wild encounter at
+Earlier versions sent a mon left fainted for a day running off. Its record stays in your
+box, marked "ran away", with its level, XP, and nickname. The first wild encounter at
 least 30 minutes later is that mon, at its own level and variant, and after that it's
 one encounter in four until you catch it. It's a tier tougher and breaks out of the ball
 more often, even weak. Catching it brings it back with 50% food and 30% happiness.
@@ -283,8 +290,8 @@ healed. Turning nuzlocke off brings no one back.
 
 | State | Starts after | Ends with |
 | --- | --- | --- |
-| Fainted | 3 h of open time at empty meters, past a session's first 10 min | `/pokemon revive`, 5 min |
-| Ran away | 24 h of open time fainted | Catching it in the wild, first encounter 30 min on, then one in four |
+| Fainted | 24 h of open time at empty meters, past a session's first 10 min | `/pokemon revive`, 5 min |
+| Ran away | Earlier versions only, after 24 h fainted | Catching it in the wild, first encounter 30 min on, then one in four |
 | Lost (nuzlocke) | The moment it would faint | Catching a new one, from its first level |
 
 </details>
@@ -394,14 +401,15 @@ Smog. An unknown effect plays `impact`.
 About every 20 to 40 minutes of work, a wild mon walks in from the left. Open sessions
 share one timer, so running several brings no more, and the first one comes about 5
 minutes into your work. Base forms turn up most. Evolved mons, fossils, and the likes of
-Lapras and Snorlax are rarer, the five legendaries rarest, and 1 in 128 is shiny.
+Lapras and Snorlax are rarer, the five legendaries rarest, and 1 in 128 is shiny, or 1
+in 64 while your mon is thriving.
 
 Your work does the fighting. Each tool call and each answered turn banks a move, two at
 most, and the mon spends one every 6 to 8 s on a random move aimed at the foe. Each hit
 shrinks the HP bar over the foe's head. A common foe takes about 3 hits, a legendary about 10.
 Once another hit could knock the foe out, it's weak, and the mon holds off. Only
 `/pokemon attack` lands the last hit. A foe at 0 HP faints and blinks away, and can't be
-caught, but 1 time in 5 an item pops out of it and goes into your bag. It's usually the
+caught, but 1 time in 5, or 1 in 3 while your mon is thriving, an item pops out of it and goes into your bag. It's usually the
 stone for the foe's type, like a Fire Stone from a Vulpix or a Thunder Stone from a
 Voltorb, or a held item its family evolves with or that fits it, like a Magmarizer from a
 Magmar or a Metal Coat from a Steel type. About 1 drop in 13 is a Link Cable instead, and 1 in 15 a Rare Candy. A foe with
@@ -420,7 +428,7 @@ never takes happiness below one heart, and takes nothing from a mon at one heart
 so a wild mon never makes yours faint. With `/pokemon needs` off, strikes take nothing.
 
 `/pokemon catch` throws a Poké Ball. The odds rise as HP falls, so a weak foe is the best
-catch. At full HP the ball always breaks free. The ball rocks once per shake before it
+catch, and a thriving mon's balls hold 25% better. At full HP the ball always breaks free. The ball rocks once per shake before it
 clicks shut or the foe breaks out.
 
 `/pokemon roar` sends the foe away. The mon plays Roar, and the foe turns and walks off

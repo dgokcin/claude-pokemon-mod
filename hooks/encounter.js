@@ -9,6 +9,7 @@ import { BALL } from './party.js'
 import { levelOf, nameOf } from './records.js'
 import { VARIANTS } from './sprites.js'
 import { S } from './state.js'
+import { isThriving } from './meters.js'
 import { thrownWild } from './wild.js'
 
 // The wild mon on show, kept as data in wild.js, as the home mon faces it: its name, the
@@ -22,7 +23,7 @@ export function catchCommand() {
   if (S.attack || S.wild.phase === 'throw') return { text: 'Wait for the move to end.' }
   const rows = bandRows()
   const drop = Math.max(0, rows * 2 - BALL.length - (foeMiddle(rows).y - Math.floor(BALL.length / 2)))
-  S.wild = thrownWild(S.wild, S.tick, drop)
+  S.wild = thrownWild(S.wild, S.tick, drop, { thriving: isThriving() })
   return { text: 'You threw a Poké Ball!' }
 }
 

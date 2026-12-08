@@ -18,7 +18,7 @@ import {
 } from './items.js'
 import { bandRows, bandZoom, battleFits, clampX, homeX, isHome, stripTarget, wildAt } from './layout.js'
 import { careOf, LONG_TURN_MS, MAX_LEVEL, turnXp, xpAt } from './levels.js'
-import { bittenHappiness, bumpStat, filledIcons, iconsFor, isFull, isHappiest, park, STAT_ICONS, statNow, STATS, unpark } from './meters.js'
+import { bittenHappiness, bumpStat, filledIcons, iconsFor, isFull, isHappiest, isThriving, park, STAT_ICONS, statNow, STATS, topUpStat, unpark } from './meters.js'
 import { feed, flinch, pet, startAttack, step } from './motion.js'
 import { movesOf } from './moves.js'
 import { displayName, withArticle } from './names.js'
@@ -243,6 +243,21 @@ async function biteMon($, amount) {
   $.ui.invalidate('ui.render')
 }
 
+// Work keeps the shown mon going: an answered main turn tops up its food and happiness,
+// and a subagent's answered turn its happiness, each only up to WORK_CAP. With needs off,
+// or the mon down, work feeds nothing.
+const WORK_FEEDS = { turn: { food: 4, happiness: 3 }, subagent: { happiness: 2 } }
+
+async function workFeeds($, kind) {
+  if (!S.needsOn || isDown()) return
+  S.nowMs = await $.clock.now()
+  await freshen($, [S.mon])
+  if (isDown()) return
+  let changed = false
+  for (const [key, amount] of Object.entries(WORK_FEEDS[kind])) changed = topUpStat(key, amount) || changed
+  if (changed) await saveRecords($, [S.mon])
+}
+
 // Mark a mon in the Pokédex as last saved by any session, so two sessions marking at once
 // lose a mark at worst
 async function markDex($, key, patch) {
@@ -396,7 +411,7 @@ function hitFoe($) {
   const name = displayName(S.wild.mon)
   const hp = Math.max(0, Math.round(S.wild.hp - damageOf(S.wild, S.attack.power, Math.random())))
   if (hp === 0) {
-    const item = dropOf(S.wild.key, S.wild.seed)
+    const item = dropOf(S.wild.key, S.wild.seed, { thriving: isThriving() })
     S.wild = { ...faintedWild(S.wild, S.tick), drop: item ? { item, at: S.tick } : null }
     if (!item) {
       $.ui.toast('Wild ' + name + ' fainted! It can\'t be caught now.')
@@ -434,7 +449,7 @@ async function maybeSpawn($) {
   }
   if (typeof gate?.at !== 'number') return $.store.set('wildAt', { at: now + FIRST_WILD_MS, by: S.sessionToken })
   if (now < gate.at) return
-  const next = (await runawayPick($, now)) ?? pickWild(Math.random)
+  const next = (await runawayPick($, now)) ?? pickWild(Math.random, { thriving: isThriving() })
   if (!battleFits(next.mon, next.variant)) return
   const wait = WILD_EVERY_MS[0] + Math.random() * (WILD_EVERY_MS[1] - WILD_EVERY_MS[0])
   await $.store.set('wildAt', { at: now + Math.round(wait), by: S.sessionToken })
@@ -478,7 +493,7 @@ async function wildCommand($, rest) {
   if (isDown()) return downReply()
   if (name) await freshen($, [name])
   const own = name && hasRunAway(name) ? runawayFoe(name) : null
-  const pick = own ?? (name ? { mon: name, variant: 'default', key: dexKey(name), tier: tierOf(name), level: startLevel(name) } : pickWild(Math.random))
+  const pick = own ?? (name ? { mon: name, variant: 'default', key: dexKey(name), tier: tierOf(name), level: startLevel(name) } : pickWild(Math.random, { thriving: isThriving() }))
   if (words.includes('shiny')) pick.variant = 'shiny'
   if (!battleFits(pick.mon, pick.variant)) return { text: 'The band is too narrow for a wild ' + displayName(pick.mon) + '. Widen the pane and try again.' }
   S.wild = newWild(pick, Math.floor(Math.random() * 0x7fffffff))
@@ -1110,10 +1125,9 @@ async function resyncMeters($) {
 // session time, kept in its record as starving = { ms, at }. Each check adds the time since
 // the last one by any session, when that's under COUNTED_GAP_MS, so time with every session
 // closed or the laptop asleep never counts. A session holds the clock for FAINT_GRACE_MS
-// after it first shows the mon. Left fainted for RUNAWAY_AFTER_MS, counted the same way in
-// fainted = { ms, at }, it runs away. With needs off, both clocks stop.
-const FAINT_AFTER_MS = 3 * 3600 * 1000
-const RUNAWAY_AFTER_MS = 24 * 3600 * 1000
+// after it first shows the mon. A fainted mon waits for a revive however long it takes.
+// With needs off, the clock stops.
+const FAINT_AFTER_MS = 24 * 3600 * 1000
 const FAINT_GRACE_MS = 10 * 60 * 1000
 const COUNTED_GAP_MS = OFF_AFTER_MS
 
@@ -1138,21 +1152,10 @@ async function leaveBand($, { save = true } = {}) {
 
 async function faintMon($) {
   const { starving, asleep, ...record } = S.stats[S.mon]
-  S.stats[S.mon] = { ...record, food: { value: 0, at: S.nowMs }, happiness: { value: 0, at: S.nowMs }, fainted: { ms: 0, at: S.nowMs } }
+  S.stats[S.mon] = { ...record, food: { value: 0, at: S.nowMs }, happiness: { value: 0, at: S.nowMs }, fainted: { at: S.nowMs } }
   await saveRecords($, [S.mon])
   $.ui.toast(nameOf(S.mon) + ' fainted! /pokemon revive takes it to a Pokémon Center.')
   $.ui.invalidate('ui.render')
-}
-
-// The record stays, marked with when it left and the variant it was shown in, for its
-// comeback in the wild
-async function runAway($) {
-  const name = nameOf(S.mon)
-  const { fainted, healing, starving, asleep, ...record } = S.stats[S.mon]
-  S.stats[S.mon] = { ...record, ranAway: { at: S.nowMs, variant: S.variant } }
-  await saveRecords($, [S.mon])
-  const next = await leaveBand($)
-  $.ui.toast(name + ' ran away! It may turn up in the wild.' + (next ? ' ' + nameOf(next) + ' takes its place.' : ''))
 }
 
 // Under nuzlocke a fainted mon is lost. Its record goes for a dead mark that locks the
@@ -1178,7 +1181,7 @@ async function loseFainted($) {
   for (const name of names) if (isFainted(name) && !isHealing(name)) await loseMon($, name)
 }
 
-// Move the shown mon's faint clock or runaway clock on, as often as the beat
+// Move the shown mon's faint clock on, as often as the beat
 async function checkNeglect($) {
   if (S.checkingNeglect) return
   S.checkingNeglect = true
@@ -1191,12 +1194,7 @@ async function checkNeglect($) {
     const now = S.nowMs
     const counts = now - (S.firstShown.get(S.mon) ?? now) >= FAINT_GRACE_MS
     const added = (clock) => (counts && clock && now - clock.at <= COUNTED_GAP_MS ? Math.max(0, now - clock.at) : 0)
-    if (isFainted(S.mon)) {
-      const ms = (record.fainted.ms ?? 0) + added(record.fainted)
-      if (ms >= RUNAWAY_AFTER_MS) return await runAway($)
-      S.stats[S.mon] = { ...record, fainted: { ms, at: now } }
-      return await saveRecords($, [S.mon])
-    }
+    if (isFainted(S.mon)) return
     if (statNow(S.mon, 'food') > 0 || statNow(S.mon, 'happiness') > 0) {
       if (!record.starving) return
       const { starving, ...rest } = record
@@ -1809,6 +1807,8 @@ export function register(on) {
         await biteMon($, bite).catch((err) => logOnce($, err))
       }
     }
+    // Before gainXp, so the XP counts the care the work just gave
+    if (e.reason === 'answer') await workFeeds($, e.agentId ? 'subagent' : 'turn').catch((err) => logOnce($, err))
     if (!e.agentId && e.reason === 'answer') {
       await gainXp($, e.durationMs ?? 0).catch((err) => logOnce($, err))
       await maybeFindCandy($, e.durationMs ?? 0).catch((err) => logOnce($, err))

@@ -53,6 +53,17 @@ const BITE_FLOOR = 100 / STAT_ICONS
 
 export const bittenHappiness = (amount, name = S.mon) => Math.max(0, Math.min(amount, statNow(name, 'happiness') - BITE_FLOOR))
 
+// Work tops a meter up by amount, but only to WORK_CAP, three icons. Work keeps the mon
+// going, and the last two icons take berries and pets. A meter already over the cap stays put.
+export const WORK_CAP = 60
+
+export function topUpStat(key, amount, name = S.mon) {
+  const now = statNow(name, key)
+  if (now >= WORK_CAP) return false
+  bumpStat(key, Math.min(amount, WORK_CAP - now), name)
+  return true
+}
+
 // Only the mons on show drain. Switching away parks a mon's meters where they are, and
 // they pick up from there when it's shown again, so a mon left alone for weeks isn't
 // starving when it comes back. XP is the shown mon's alone already. A mon parked while
@@ -77,6 +88,8 @@ export const filledIcons = (key, name = S.mon) => Math.ceil(statNow(name, key) /
 export const isFull = () => filledIcons('food') === STAT_ICONS
 // As happy as can be when every heart is filled
 export const isHappiest = () => filledIcons('happiness') === STAT_ICONS
+// Every icon of both meters filled, with needs on, earns better catches, drops, and shinies
+export const isThriving = () => S.needsOn && isFull() && isHappiest()
 
 export function iconsFor(key, name = S.mon) {
   const style = meterStyle()

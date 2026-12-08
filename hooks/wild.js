@@ -69,16 +69,19 @@ export const chargedWild = (wild) =>
   wild?.phase === 'battle' || wild?.phase === 'throw' ? { ...wild, charge: Math.min(MAX_CHARGE, wild.charge + 1) } : wild
 
 // The odds grow from 0 at full HP to the foe's tier's best. A foe with a catchScale, like a
-// mon that ran away from you, is that much harder to hold.
-const catchChance = (wild) => TIERS[wild.tier].catch * (1 - wild.hp / wild.maxHp) * (wild.catchScale ?? 1)
+// mon that ran away from you, is that much harder to hold. A thriving home mon multiplies
+// them by THRIVING_CATCH.
+export const THRIVING_CATCH = 1.25
+const catchChance = (wild, thriving) =>
+  Math.min(1, TIERS[wild.tier].catch * (1 - wild.hp / wild.maxHp) * (wild.catchScale ?? 1) * (thriving ? THRIVING_CATCH : 1))
 
 // The times the ball rocks before it clicks shut, or before the foe breaks out
 const shakesFor = (chance, caught) => (caught ? 3 : Math.min(3, Math.floor(chance * 4)))
 
 // Throw a ball, rolling its outcome up front. drop is how many pixels it falls from the foe to the ground.
-export function thrownWild(wild, tick, drop) {
+export function thrownWild(wild, tick, drop, { thriving = false } = {}) {
   const throws = wild.throws + 1
-  const chance = catchChance(wild)
+  const chance = catchChance(wild, thriving)
   const caught = rnd(wild.seed, throws) < chance
   return { ...wild, phase: 'throw', throws, throw: { start: tick, caught, shakes: shakesFor(chance, caught), drop } }
 }
