@@ -41,9 +41,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Pinned: the plugin tests run over twice as slow on 2.1.339, past the 600 s file
+      # limit. Move back to latest once a release runs them at the old speed.
       - name: Install Claude Code
         run: |
-          curl -fsSL https://claude.ai/install.sh | bash -s latest
+          curl -fsSL https://claude.ai/install.sh | bash -s 2.1.336
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Validate the plugin
