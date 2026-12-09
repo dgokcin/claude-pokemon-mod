@@ -1,9 +1,9 @@
 import { DEX, dexKey, dexNumber, dexOf, GENS, genOf, isCaught, tierOf } from './dex.js'
-import { ANY_LEVEL, evolutionsOf, isPlainLevel } from './evolutions.js'
+import { ANY_LEVEL, isPlainLevel } from './evolutions.js'
 import { MAX_LEVEL, xpAt } from './levels.js'
 import { iconsFor, statNow } from './meters.js'
 import { displayName, withArticle } from './names.js'
-import { conditionOf, downReply, fullNameOf, goneLine, levelOf, nameOf, readyToEvolve, xpOf } from './records.js'
+import { conditionOf, downReply, fullNameOf, goneLine, levelOf, nameOf, ownEvolutionsOf, readyToEvolve, xpOf } from './records.js'
 import { MONS } from './sprites.js'
 import { S } from './state.js'
 import { hasRunAway, isDead, isDown, isFainted, isGone } from './status.js'
@@ -14,6 +14,11 @@ import { hasRunAway, isDead, isDown, isFainted, isGone } from './status.js'
 export const orList = (items) => (items.length < 3 ? items.join(' or ') : items.slice(0, -1).join(', ') + ', or ' + items.at(-1))
 
 const TIMES = { day: ' by day', night: ' at night' }
+const MORE_TEXTS = {
+  food: ' with more food than hearts',
+  happiness: ' with more hearts than food',
+  neither: ' with as much food as hearts',
+}
 
 // How one entry evolves the mon, like "Jolteon with a Thunder Stone", "Politoed by trade
 // holding a King's Rock", or "Espeon on a level-up with full hearts by day"
@@ -23,11 +28,28 @@ export function evolutionText(entry) {
   if (entry.item) return into + ' with ' + withArticle(entry.item) + when
   if (entry.trade) return into + ' by trade' + (entry.holds ? ' holding ' + withArticle(entry.holds) : '')
   if (isPlainLevel(entry)) return into + ' at Lv. ' + entry.level
+  if (entry.more) return into + ' at Lv. ' + entry.level + MORE_TEXTS[entry.more]
+  if (entry.pick) return into + ' at Lv. ' + entry.level + ', by chance'
   const from = entry.level > ANY_LEVEL ? ' from Lv. ' + entry.level : ''
   const happy = entry.happy ? ' with full hearts' : ''
   const mate = entry.mate ? ' with ' + displayName(entry.mate) + ' in your party' : ''
   const move = entry.move ? ' knowing ' + entry.move : ''
-  return into + ' on a level-up' + from + happy + mate + move + when
+  const fed = entry.fed ? ' with full food' : ''
+  return into + ' on a level-up' + from + happy + fed + mate + move + when
+}
+
+// Every way a mon evolves, as a list for a sentence. Entries left to chance at a level
+// read as one, like "Silcoon or Cascoon at Lv. 7, by chance".
+export function evolutionsText(entries) {
+  const texts = []
+  for (const entry of entries) {
+    if (!entry.pick) texts.push(evolutionText(entry))
+    else if (entries.find((other) => other.pick && other.level === entry.level) === entry) {
+      const names = entries.filter((other) => other.pick && other.level === entry.level).map((other) => displayName(other.into))
+      texts.push(orList(names) + ' at Lv. ' + entry.level + ', by chance')
+    }
+  }
+  return orList(texts)
 }
 
 // Why the shown mon can't take an entry yet, a sentence for each need of unmetOf it lacks
@@ -37,6 +59,9 @@ export function unmetText(entry, unmet, time) {
     time: 'It\'s ' + time + ' now.',
     move: 'It doesn\'t know ' + entry.move + '.',
     mate: displayName(entry.mate ?? '') + ' isn\'t in your party.',
+    more: 'It needs' + (MORE_TEXTS[entry.more] ?? '').replace(' with', '') + '.',
+    fed: 'Its food isn\'t full. Feed it to fill it.',
+    pick: 'Chance picked another evolution for it.',
   }
   return unmet.map((need) => lines[need]).join(' ')
 }
@@ -55,11 +80,11 @@ export function statsText(pets, feeds) {
   if (isGone(S.mon)) return goneLine(S.mon) + ' /pokemon <mon> picks another.'
   const level = levelOf(S.mon)
   const next = level < MAX_LEVEL ? ' (' + (xpAt(level + 1) - xpOf(S.mon)) + ' to Lv. ' + (level + 1) + ')' : ''
-  const evolutions = evolutionsOf(S.mon)
+  const evolutions = ownEvolutionsOf(S.mon)
   const ready = readyEvolution()
   const becomes = ready
     ? ' Ready to evolve into ' + displayName(ready) + '. /pokemon evolve lets it.'
-    : evolutions.length > 0 ? ' Can become ' + orList(evolutions.map(evolutionText)) + '.' : ''
+    : evolutions.length > 0 ? ' Can become ' + evolutionsText(evolutions) + '.' : ''
   const meters = S.needsOn
     ? ' Food ' + Math.round(statNow(S.mon, 'food')) + '%, happiness ' + Math.round(statNow(S.mon, 'happiness')) + '%.'
     : ' Needs are off.'

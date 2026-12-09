@@ -240,9 +240,9 @@ export function quickTools(on) {
   on('tool.call', () => ({ result: { stdout: 'ok', stderr: '', interrupted: false } }))
 }
 
-// Start a session with a wild foe standing in battle. saved is the store itself, so the
-// test reads what the session writes.
-export async function inBattle($, on, saved: Record<string, any>, foe = 'pidgey') {
+// Start a session with a wild foe standing in battle, a male Pidgey unless foe says
+// otherwise. saved is the store itself, so the test reads what the session writes.
+export async function inBattle($, on, saved: Record<string, any>, foe = 'pidgey male') {
   const toasts = toastsOf(on)
   quickTools(on)
   Object.assign(saved, { wander: false, debug: true, ...saved })
@@ -256,12 +256,12 @@ export async function inBattle($, on, saved: Record<string, any>, foe = 'pidgey'
 export const WEAK = 'Wild Pidgey is weak! Throw a ball with /pokemon catch. Another hit could knock it out.'
 
 // Bank work until the foe in battle is weak
-export async function weaken($, clock, toasts: string[]) {
-  for (let k = 0; k < 6 && !toasts.includes(WEAK); k++) {
+export async function weaken($, clock, toasts: string[], weak = WEAK) {
+  for (let k = 0; k < 6 && !toasts.includes(weak); k++) {
     await $.tool.call({ tool: 'Read', file_path: '/work/a.ts' })
     await clock.advance(9000)
   }
-  expect(toasts).toContain(WEAK)
+  expect(toasts).toContain(weak)
 }
 
 // Throw balls at the foe until one holds
