@@ -86,6 +86,7 @@ Then pick your starter, like `/pokemon charmander`. Bulbasaur, Charmander, Squir
 | `/pokemon evolve` | Evolve with an item or a trade, using what it needs from your bag |
 | `/pokemon bag` | The items wild mons dropped |
 | `/pokemon use <item> [mon]` | Use an item, like `/pokemon use rare candy` |
+| `/pokemon take` | Take back the plate Arceus holds |
 | `/pokemon stats` | Level, XP, evolution, and meters |
 | `/pokemon box` | Every mon you've raised |
 | `/pokemon party` | The mons that come out for subagents, and who each works for |
@@ -119,6 +120,7 @@ Then pick your starter, like `/pokemon charmander`. Bulbasaur, Charmander, Squir
 | `/pokemon stop` | Cancel an evolution. An item or cable it needed stays in your bag |
 | `/pokemon bag` | List the items in your bag and how many of each, saved across sessions |
 | `/pokemon use <item> [mon]` | Use an item, named loosely, like `thunder stone`, `thunderstone`, or `candy`. An evolution item or Link Cable on the mon on show is the same as `/pokemon evolve`. Rare Candy raises the mon on show, or a box mon named, one level |
+| `/pokemon take` | Take back the plate Arceus holds, so it's Normal again |
 | `/pokemon revive`, `/pokemon revive <mon>` | Take a fainted mon to a Pokémon Center. Nurse Joy heals it in 5 minutes, and it stands up at 50% food and 30% happiness |
 | `/pokemon nuzlocke` | Toggle nuzlocke (off by default, saved across sessions). On, a mon that faints is gone for good |
 | `/pokemon trainer` | Toggle trainer mode (on by default, saved across sessions). On, `/pokemon <mon>` shows only mons in your box, so the rest have to be caught in the wild. The mons already in your box stay. An empty box, or one whose mons are all gone, picks one starter: Bulbasaur, Charmander, Squirtle, or Pikachu. Mons fetched with `/pokemon new` stay free to show. Off, `/pokemon <mon>` shows any mon |
@@ -441,7 +443,17 @@ caught, but 1 time in 5, or 1 in 3 while your mon is thriving, an item pops out 
 stone for the foe's type, like a Fire Stone from a Vulpix or a Thunder Stone from a
 Voltorb, or a held item its family evolves with or that fits it, like a Magmarizer from a
 Magmar or a Metal Coat from a Steel type. About 1 drop in 13 is a Link Cable instead, and 1 in 15 a Rare Candy. A foe with
-no stone type, like a Pidgey, only ever drops a Link Cable or Rare Candy.
+no stone type, like a Pidgey, only ever drops a Link Cable or Rare Candy. An item drops
+only while the generation it came in is in the wild, so with gen 4 off no foe drops a Dawn
+Stone or a Magmarizer, though the ones in your bag still work.
+
+Arceus has a plate for each type but normal and fairy. Any mon of that type drops it about
+1 drop in 20 while gen 4 is on, like a Flame Plate from a Charmander or a Sky Plate from a
+Pidgey, and a plate you already have, in the bag or held by your Arceus, never drops again.
+`/pokemon use flame plate` on Arceus makes it hold the Flame Plate, and it becomes Arceus
+of the fire type at once, keeping its level, XP, meters, and nickname. Another plate swaps
+it, and the one it held goes back in the bag. `/pokemon take` takes the plate back, and
+Arceus is Normal again. A plate is never used up, and a wild Arceus is always Normal.
 Main turns of two minutes or more turn up a Rare Candy 1 time in 10 too.
 Every 10 to 15 s the foe plays one of its own moves at the mon, which flinches and puts
 its next move off.
@@ -621,6 +633,7 @@ claude --plugin-dir .                            # live-reloading session
 | `hooks/party.js` | The Poké Balls of running subagents |
 | `hooks/crew.js` | The party mons out of those balls: lanes, strolling, coming out, and going back in |
 | `hooks/dex.js` | The Pokédex, and how rare each mon is in the wild |
+| `hooks/types.js` | The mons of each type, for the plate a foe drops |
 | `hooks/genders.js` | Each species' share of females, a mon's sex, its mark, and the sprite it shows for it |
 | `hooks/wild.js` | A wild mon's visit: walking in, battle, throws, and fleeing |
 | `hooks/zoom.js` | Shrinks the band to its size and to fit a short pane |

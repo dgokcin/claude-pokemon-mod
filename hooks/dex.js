@@ -157,12 +157,15 @@ function byTier(gens) {
   return BY_TIER.get(id)
 }
 
+// Arceus is always Normal in the wild: the plate it holds changes its forme
+const TAME_FORMS = ['arceus']
+
 // A wild key's sex, drawn by its species' share of females, and the sprite it shows as:
 // its sprite for that sex, like pikachu_female, or one of its forms, like unown_q
 function wildForm(key, random) {
   const sex = randomSex(key, random)
   if (hasSexSprites(key)) return { mon: sexedSprite(key, sex), sex }
-  const forms = FORMS[key] ?? []
+  const forms = TAME_FORMS.includes(key) ? [] : (FORMS[key] ?? [])
   return { mon: forms.length > 0 ? (forms[Math.floor(random() * (forms.length + 1))] ?? key) : key, sex }
 }
 

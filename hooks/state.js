@@ -87,6 +87,8 @@ export const S = {
   nuzlockeOn: false,
   // The generations whose mons turn up in the wild, every one unless turned off with /pokemon gen
   wildGens: [1, 2, 3, 4, 5],
+  // The plates in the bag, so a knockout can leave out the ones you have
+  bagPlates: [],
   // With /pokemon trainer on, you pick one starter and show only mons in your box
   trainerOn: true,
   // The party picked with /pokemon party add and remove, in order, or null for the box's
