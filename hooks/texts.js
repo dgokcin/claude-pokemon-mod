@@ -1,4 +1,4 @@
-import { DEX, dexKey, dexNumber, isCaught, tierOf } from './dex.js'
+import { DEX, dexKey, dexNumber, dexOf, GENS, genOf, isCaught, tierOf } from './dex.js'
 import { ANY_LEVEL, evolutionsOf, isPlainLevel } from './evolutions.js'
 import { MAX_LEVEL, xpAt } from './levels.js'
 import { iconsFor, statNow } from './meters.js'
@@ -105,14 +105,17 @@ function graveyardText(graveyard) {
 
 // The Pokédex as saved, { [dexKey]: { seen, caught?, shiny? } }, where shiny marks a shiny
 // catch. The whole dex is a count, the caught mons in dex order, and the ones only seen.
-// One mon is its number, tier, and status.
-export function dexText(dex, wanted, graveyard) {
+// One mon is its number, tier, and status. The count is of the generations in the wild,
+// gens, and mons met stay listed once their generation is off.
+export function dexText(dex, wanted, graveyard, gens = GENS) {
   const entries = DEX.filter((key) => dex[key] && typeof dex[key] === 'object')
   if (wanted) {
     if (!MONS.includes(wanted)) return 'Unknown mon "' + wanted + '". See /pokemon list for every mon.'
     const key = dexKey(wanted)
     if (!DEX.includes(key)) return displayName(wanted) + " isn't in the Pokédex. Only the mons the mod bundles appear in the wild."
     const entry = entries.includes(key) ? dex[key] : null
+    const gen = genOf(key)
+    if (!entry && !gens.includes(gen)) return dexLabel(key) + ', ' + tierOf(key) + '. Gen ' + gen + ' is off, so it stays out of the wild: /pokemon gen ' + gen + ' turns it on.'
     const status = isCaught(entry) ? 'Caught ◓' + (entry.shiny ? ' ✦' : '') + '.' : entry ? 'Seen, not caught yet.' : 'Not seen yet.'
     const mark = dexMark(key)
     const lost = mark === LOST_MARK ? ' Gone for good †. Catch a new one to raise it again.' : mark ? ' Ran away. It may turn up in the wild.' : ''
@@ -121,7 +124,7 @@ export function dexText(dex, wanted, graveyard) {
   const caught = entries.filter((key) => isCaught(dex[key]))
   const seen = entries.filter((key) => !isCaught(dex[key]))
   const shiny = caught.filter((key) => dex[key].shiny).length
-  const head = 'Pokédex: seen ' + entries.length + ', caught ' + caught.length + ' of ' + DEX.length + (shiny ? ' (' + shiny + ' shiny)' : '') + '.'
+  const head = 'Pokédex: seen ' + entries.length + ', caught ' + caught.length + ' of ' + dexOf(gens).length + (shiny ? ' (' + shiny + ' shiny)' : '') + '.'
   const rest = graveyardText(graveyard)
   if (entries.length === 0) return head + ' No wild mons met yet.' + rest
   const lines = caught.map((key) => dexLabel(key) + ' ◓' + (dex[key].shiny ? ' ✦' : '') + dexMark(key))
@@ -179,6 +182,7 @@ export const HELP = [
     ['autoevolve', 'Evolve on its own at its level', () => onOff(S.autoEvolve)],
     ['nuzlocke', 'A fainted mon is lost for good', () => onOff(S.nuzlockeOn)],
     ['trainer', 'Switch only to mons in your box', () => onOff(S.trainerOn)],
+    ['gen <N>', "Turn a generation's mons in the wild on or off", () => S.wildGens.join(',')],
   ]],
 ]
 // The hidden debug options, at the top of /pokemon help only while debug is on

@@ -78,7 +78,7 @@ test('a wild mon walks in from the left, the strip widens to fit it, and the dex
   expect(status.text).toContain(', a wild Pidgeot is here (')
 })
 
-// Nine seconds alone, but it runs beside the long move test, so it gets a minute
+// Nine seconds alone, but it runs beside the long move tests, so it gets a minute
 test('a wild mon flees after four minutes without a fight, and the strip shrinks back', { timeoutMs: 60000 }, async ($, on) => {
   const toasts = toastsOf(on)
   const { clock, widths } = await startedWith($, on, { wander: false, debug: true }, 0)

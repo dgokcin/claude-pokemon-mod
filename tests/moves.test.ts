@@ -104,51 +104,6 @@ test('Splash just hops, and nothing happens', async ($, on) => {
   expect(answer.text).toBe('Magikarp used Splash!\nBut nothing happened!')
 })
 
-// Every move of all 558 mons takes about three minutes alone on a laptop, and more beside
-// the other files, so it gets ten
-test('every move of every mon plays to the end without breaking a frame', { timeoutMs: 600000 }, async ($, on) => {
-  const { clock, blits } = await started($, on)
-  // A frame that throws is logged, so each line names the move that broke
-  const broken: string[] = []
-  let playing = ''
-  on('ui.log', ($, e) => {
-    broken.push(playing + ': ' + e.text)
-    return { value: undefined }
-  })
-  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
-  const list = await $.command.run({ command: 'pokemon', args: 'list' })
-  const mons = list.text.replace(/^\d+ mons: /, '').split(', ')
-  for (const mon of mons) {
-    await $.command.run({ command: 'pokemon', args: mon })
-    const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-    const size = (await ui.find({ key: 'pokemon' })).props.cells.length
-    const help = await $.command.run({ command: 'pokemon', args: 'attack ?' })
-    const moves = help.text.replace(/^.* Its moves: /, '').replace(/\.$/, '').split(', ')
-    for (const move of moves) {
-      playing = mon + ' ' + move
-      const answer = await $.command.run({ command: 'pokemon', args: 'attack ' + move })
-      expect(answer.text).toContain(' used ' + move + '!')
-      const seen = blits.length
-      // Only as long as the move plays: "attack ?" says it's still attacking until it's
-      // done, then a few ticks more for the frame it ends on
-      for (let ticks = 0; (await $.command.run({ command: 'pokemon', args: 'attack ?' })).text.endsWith(' is still attacking.'); ticks += 4) {
-        if (ticks > 200) throw new Error(playing + ' is still attacking after 200 ticks')
-        await clock.advance(50 * 4)
-      }
-      await clock.advance(50 * 4)
-      // A short band shrunk for a tall Transform takes a few more ticks to grow back
-      if (move === 'Transform') await clock.advance(500)
-      expect(broken).toEqual([])
-      const frames = blits.slice(seen)
-      expect(frames.length).toBeGreaterThan(0)
-      // Transform grows the band to fit a taller mon, then shrinks it back
-      if (move === 'Transform') expect({ playing, cells: frames[frames.length - 1].length }).toEqual({ playing, cells: size })
-      else expect(frames.every((cells) => cells.length === size)).toBe(true)
-    }
-    await ui.unmount()
-  }
-})
-
 // The strip columns where a color shows, as a foreground or a background
 function columnsPainting(cells: string, color: number): number[] {
   const words = new Uint32Array(Uint8Array.fromBase64(cells).buffer)

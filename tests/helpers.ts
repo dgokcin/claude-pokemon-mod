@@ -1,4 +1,5 @@
 import { expect, mock, test as kitTest } from 'claude-code/testing'
+import { genOf } from '../hooks/dex.js'
 
 // The test files run in parallel, one process each, so a test takes longer than it
 // does alone. Each test gets this many milliseconds unless it asks for more, enough
@@ -292,3 +293,50 @@ export async function working($, on, saved: Record<string, any>) {
 }
 
 export const run = async ($, args: string) => (await $.command.run({ command: 'pokemon', args })).text
+
+// Plays every move of every mon of one generation to its end, failing on a frame that
+// throws or a band that changes size. Each generation has a test file of its own, so the
+// 558 mons spread over several processes instead of holding one for minutes.
+export async function playsEveryMove($, on, gen: number) {
+  const { clock, blits } = await started($, on)
+  // A frame that throws is logged, so each line names the move that broke
+  const broken: string[] = []
+  let playing = ''
+  on('ui.log', ($, e) => {
+    broken.push(playing + ': ' + e.text)
+    return { value: undefined }
+  })
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+  const list = await $.command.run({ command: 'pokemon', args: 'list' })
+  const mons = list.text.replace(/^\d+ mons: /, '').split(', ').filter((mon) => genOf(mon) === gen)
+  expect(mons.length).toBeGreaterThan(0)
+  for (const mon of mons) {
+    await $.command.run({ command: 'pokemon', args: mon })
+    const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+    const size = (await ui.find({ key: 'pokemon' })).props.cells.length
+    const help = await $.command.run({ command: 'pokemon', args: 'attack ?' })
+    const moves = help.text.replace(/^.* Its moves: /, '').replace(/\.$/, '').split(', ')
+    for (const move of moves) {
+      playing = mon + ' ' + move
+      const answer = await $.command.run({ command: 'pokemon', args: 'attack ' + move })
+      expect(answer.text).toContain(' used ' + move + '!')
+      const seen = blits.length
+      // Only as long as the move plays: "attack ?" says it's still attacking until it's
+      // done, then a few ticks more for the frame it ends on
+      for (let ticks = 0; (await $.command.run({ command: 'pokemon', args: 'attack ?' })).text.endsWith(' is still attacking.'); ticks += 4) {
+        if (ticks > 200) throw new Error(playing + ' is still attacking after 200 ticks')
+        await clock.advance(50 * 4)
+      }
+      await clock.advance(50 * 4)
+      // A short band shrunk for a tall Transform takes a few more ticks to grow back
+      if (move === 'Transform') await clock.advance(500)
+      expect(broken).toEqual([])
+      const frames = blits.slice(seen)
+      expect(frames.length).toBeGreaterThan(0)
+      // Transform grows the band to fit a taller mon, then shrinks it back
+      if (move === 'Transform') expect({ playing, cells: frames[frames.length - 1].length }).toEqual({ playing, cells: size })
+      else expect(frames.every((cells) => cells.length === size)).toBe(true)
+    }
+    await ui.unmount()
+  }
+}

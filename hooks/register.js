@@ -9,7 +9,7 @@ import {
 import { IMAGE_WAIT_TICKS, TICK_MS } from './constants.js'
 import { CREW_SIZE, crewThinking, crewToolEnds, crewToolStarts, isOut, joinCrew } from './crew.js'
 import { CUSTOM_PREFIX, fetchMon } from './custom.js'
-import { DEX, dexKey, genOf, isCaught, mergedDexEntry, pickWild, tierOf } from './dex.js'
+import { DEX, dexKey, FIRST_GEN, GENS, genOf, isCaught, mergedDexEntry, pickWild, tierOf, wildGensOf } from './dex.js'
 import { catchCommand, foeMoves, roarCommand, runawayFoe, wildMoves, wildName } from './encounter.js'
 import { evolutionsOf, isPlainLevel, levelUpEvolutionOf, startLevel, timeOfDay, unmetOf } from './evolutions.js'
 import { SPRITES } from './frames.js'
@@ -459,7 +459,7 @@ async function maybeSpawn($) {
   }
   if (typeof gate?.at !== 'number') return $.store.set('wildAt', { at: now + FIRST_WILD_MS, by: S.sessionToken })
   if (now < gate.at) return
-  const next = (await runawayPick($, now)) ?? pickWild(Math.random, { thriving: isThriving() })
+  const next = (await runawayPick($, now)) ?? pickWild(Math.random, { thriving: isThriving(), gens: S.wildGens })
   if (!battleFits(next.mon, next.variant)) return
   const wait = WILD_EVERY_MS[0] + Math.random() * (WILD_EVERY_MS[1] - WILD_EVERY_MS[0])
   await $.store.set('wildAt', { at: now + Math.round(wait), by: S.sessionToken })
@@ -503,7 +503,7 @@ async function wildCommand($, rest) {
   if (isDown()) return downReply()
   if (name) await freshen($, [name])
   const own = name && hasRunAway(name) ? runawayFoe(name) : null
-  const pick = own ?? (name ? { mon: name, variant: 'default', key: dexKey(name), tier: tierOf(name), level: startLevel(name) } : pickWild(Math.random, { thriving: isThriving() }))
+  const pick = own ?? (name ? { mon: name, variant: 'default', key: dexKey(name), tier: tierOf(name), level: startLevel(name) } : pickWild(Math.random, { thriving: isThriving(), gens: S.wildGens }))
   if (words.includes('shiny')) pick.variant = 'shiny'
   if (!battleFits(pick.mon, pick.variant)) return { text: 'The band is too narrow for a wild ' + displayName(pick.mon) + '. Widen the pane and try again.' }
   S.wild = newWild(pick, Math.floor(Math.random() * 0x7fffffff))
@@ -716,6 +716,7 @@ async function syncSessions($) {
   S.syncOn = (await $.store.get('sync')) === true
   S.nuzlockeOn = (await $.store.get('nuzlocke')) === true
   S.trainerOn = (await $.store.get('trainer')) !== false
+  S.wildGens = wildGensOf(await $.store.get('gensOff'))
   if (S.syncOn && (await followPick($))) return
   const writes = statWrites
   const saved = await $.store.get('stats')
@@ -1299,6 +1300,23 @@ async function trainerCommand($) {
   return { text: 'Trainer mode is on. ' + pick + ' Mons fetched with /pokemon new stay free to show.' }
 }
 
+// /pokemon gen <N> turns a generation's mons in the wild off or back on, and /pokemon gen
+// lists the ones on. Gen 1 is always on, so the wild is never empty.
+async function genCommand($, wanted) {
+  const how = '/pokemon gen <N> turns ' + orList(GENS.filter((gen) => gen !== FIRST_GEN).map((gen) => 'gen ' + gen)) + ' off or on.'
+  if (!wanted) return { text: 'In the wild: gen ' + andList(S.wildGens.map(String)) + '. ' + how }
+  if (!/^\d+$/.test(wanted)) return { text: 'Unknown generation "' + wanted + '". ' + how }
+  const gen = Number(wanted)
+  if (gen === FIRST_GEN) return { text: 'Gen ' + gen + ' is always in the wild. ' + how }
+  if (!GENS.includes(gen)) return { text: "Gen " + gen + " isn't in the mod. " + how }
+  const on = !S.wildGens.includes(gen)
+  const off = GENS.filter((g) => (g === gen ? !on : !S.wildGens.includes(g)))
+  S.wildGens = wildGensOf(off)
+  await $.store.set('gensOff', off)
+  if (!on) return { text: 'Gen ' + gen + ' is off. Its mons no longer turn up in the wild. The ones in your box stay.' }
+  return { text: 'Gen ' + gen + ' is on. Its mons turn up in the wild again.' }
+}
+
 // With trainer mode on, only mons in your box can be shown. A box with no mon in it, new
 // or with every mon gone, picks one of the starters, so it's never stuck with nothing to
 // show or catch with. Mons fetched with /pokemon new are left out of it.
@@ -1602,6 +1620,8 @@ async function runPokemon($, e) {
     return nuzlockeCommand($)
   } else if (asked === 'trainer') {
     return trainerCommand($)
+  } else if (asked === 'gen' || asked.startsWith('gen ') || /^gen\d+$/.test(asked)) {
+    return genCommand($, asked.slice('gen'.length).trim())
   } else if (asked === 'evolve' || asked.startsWith('evolve ')) {
     return evolveCommand($, asked.slice('evolve'.length).trim())
   } else if (asked === 'stop') {
@@ -1634,7 +1654,7 @@ async function runPokemon($, e) {
     const saved = await $.store.get('stats')
     if (saved && typeof saved === 'object') await freshen($, Object.keys(saved))
     const dex = await $.store.get('dex')
-    return { text: dexText(dex && typeof dex === 'object' ? dex : {}, asked.slice('dex'.length).trim(), await $.store.get('graveyard')) }
+    return { text: dexText(dex && typeof dex === 'object' ? dex : {}, asked.slice('dex'.length).trim(), await $.store.get('graveyard'), S.wildGens) }
   } else if (asked === 'release' || asked.startsWith('release ')) {
     const wanted = asked.slice('release'.length).trim()
     if (MONS.includes(wanted)) await freshen($, [wanted])
@@ -1684,6 +1704,7 @@ export function register(on) {
     S.syncOn = (await $.store.get('sync')) === true
     S.nuzlockeOn = (await $.store.get('nuzlocke')) === true
     S.trainerOn = (await $.store.get('trainer')) !== false
+    S.wildGens = wildGensOf(await $.store.get('gensOff'))
     await loadPartyPicks($)
     forgetOldKeys($).catch((err) => logOnce($, err))
     const savedVariant = await $.store.get('variant')

@@ -1,5 +1,5 @@
 import { expect, mock } from 'claude-code/testing'
-import { DEX, genOf } from '../hooks/dex.js'
+import { DEX, dexKey, dexOf, GENS, genOf, pickWild, wildGensOf } from '../hooks/dex.js'
 import { SPRITES } from '../hooks/frames.js'
 import { dropOf, dropsOf, findItem, stoneOfType } from '../hooks/items.js'
 import { test, BAND, THEIRS, startedWith, ANSWERED, toastsOf, spawnOf, runningAgents, inBattle, weaken, run } from './helpers.ts'
@@ -99,6 +99,55 @@ test('/pokemon new shows a bundled gen 2 to 5 mon by name, once', async ($, on) 
   )
   expect(store.get('mon')).toBe('mudkip')
   expect((await $.command.run({ command: 'pokemon', args: 'new mudkip' })).text).toBe('Mudkip is already here. /pokemon mudkip shows it.')
+})
+
+test('a generation turned off stays out of the wild, and the Pokédex counts the ones on', () => {
+  let seed = 1
+  const random = () => {
+    seed = (seed * 16807) % 2147483647
+    return (seed - 1) / 2147483646
+  }
+  expect(wildGensOf(undefined)).toEqual([1, 2, 3, 4, 5])
+  expect(wildGensOf([1, 3])).toEqual([1, 2, 4, 5])
+  expect(GENS.map((gen) => dexOf([gen]).length)).toEqual([151, 100, 135, 107, 65])
+  const every = Array.from({ length: 4000 }, () => pickWild(random))
+  for (const gen of GENS) expect(every.some((pick) => genOf(pick.mon) === gen)).toBe(true)
+  const gen1 = Array.from({ length: 4000 }, () => pickWild(random, { gens: [1] }))
+  expect(gen1.every((pick) => genOf(pick.mon) === 1)).toBe(true)
+  const withGen3 = Array.from({ length: 4000 }, () => pickWild(random, { gens: [1, 3] }))
+  expect(withGen3.filter((pick) => genOf(pick.mon) === 3).length).toBeGreaterThan(1000)
+  expect(withGen3.every((pick) => [1, 3].includes(genOf(pick.mon)))).toBe(true)
+  for (const pick of withGen3) expect(pick.key).toBe(dexKey(pick.mon))
+})
+
+test('/pokemon gen <N> turns a generation off and back on, saved across sessions, and the Pokédex counts it', async ($, on) => {
+  const saved: Record<string, any> = { mon: 'pidgey', trainer: false }
+  await startedWith($, on, saved, 0)
+  const how = '/pokemon gen <N> turns gen 2, gen 3, gen 4, or gen 5 off or on.'
+  expect(await run($, 'gen')).toBe('In the wild: gen 1, 2, 3, 4, and 5. ' + how)
+  expect(await run($, 'dex')).toBe('Pokédex: seen 0, caught 0 of 558. No wild mons met yet.')
+  expect(await run($, 'dex chikorita')).toBe('#152 Chikorita, common. Not seen yet.')
+  expect(await run($, 'gen 2')).toBe('Gen 2 is off. Its mons no longer turn up in the wild. The ones in your box stay.')
+  expect(saved.gensOff).toEqual([2])
+  expect(await run($, 'gen')).toBe('In the wild: gen 1, 3, 4, and 5. ' + how)
+  expect(await run($, 'dex')).toBe('Pokédex: seen 0, caught 0 of 458. No wild mons met yet.')
+  expect(await run($, 'dex chikorita')).toBe('#152 Chikorita, common. Gen 2 is off, so it stays out of the wild: /pokemon gen 2 turns it on.')
+  expect(await run($, 'help')).toContain('gen <N>')
+  expect(await run($, 'gen 1')).toBe('Gen 1 is always in the wild. ' + how)
+  expect(await run($, 'gen 6')).toBe("Gen 6 isn't in the mod. " + how)
+  expect(await run($, 'gen two')).toBe('Unknown generation "two". ' + how)
+  expect(await run($, 'gen 5')).toBe('Gen 5 is off. Its mons no longer turn up in the wild. The ones in your box stay.')
+  expect(saved.gensOff).toEqual([2, 5])
+  expect(await run($, 'gen2')).toBe('Gen 2 is on. Its mons turn up in the wild again.')
+  expect(saved.gensOff).toEqual([5])
+  // A mon named like gen isn't the command
+  expect(await run($, 'gengar')).toBe('Now showing default Gengar.')
+})
+
+test('the generations turned off stay off in the next session', async ($, on) => {
+  await startedWith($, on, { mon: 'pidgey', trainer: false, gensOff: [3, 4] }, 0)
+  expect(await run($, 'gen')).toBe('In the wild: gen 1, 2, and 5. /pokemon gen <N> turns gen 2, gen 3, gen 4, or gen 5 off or on.')
+  expect(await run($, 'dex')).toBe('Pokédex: seen 0, caught 0 of 316. No wild mons met yet.')
 })
 
 test('/pokemon new explains a mon it cannot fetch', async ($, on) => {
