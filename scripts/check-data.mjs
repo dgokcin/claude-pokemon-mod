@@ -5,7 +5,8 @@
 // the generated frames match their mon's size and palette, every frame's eyes are
 // marked inside it, every mon has its eyes marked, the Pokédex holds every mon once
 // with a known tier, each species has one share of females, every item comes from a
-// generation, and each plate's type has mons and an Arceus forme.
+// generation, each plate's type has mons and an Arceus forme, and every mon, move, item,
+// berry, and type has a French name.
 //
 // node scripts/check-data.mjs
 
@@ -15,8 +16,11 @@ import { BABIES, EVOLUTIONS, evolutionsOf } from '../hooks/evolutions.js'
 import { EYES, eyesOf } from '../hooks/eyes.js'
 import { SEX_LISTS, SEXES, sexedSprite } from '../hooks/genders.js'
 import { SHINYLESS, SPRITES } from '../hooks/frames.js'
+import { LOCALES } from '../hooks/i18n.js'
 import { MAX_LEVEL, levelAt, xpAt } from '../hooks/levels.js'
 import { ITEMS, PLATES } from '../hooks/items.js'
+import { BERRIES } from '../hooks/art.js'
+import { BERRIES as BERRIES_FR, ITEMS as ITEMS_FR, MOVES as MOVES_FR, SPECIES, TYPES as TYPES_FR } from '../hooks/locales/names-fr.js'
 import { MOVE_FX, MOVES } from '../hooks/moves.js'
 import { TYPE_MONS } from '../hooks/types.js'
 import { displayName } from '../hooks/names.js'
@@ -140,6 +144,28 @@ for (const mon of DEX) if (!TIERS[tierOf(mon)]) fail(`${mon} has unknown tier ${
 const sexed = [SEX_LISTS.GENDERLESS, ...Object.values(SEX_LISTS.FEMALE_EIGHTHS)].flat()
 for (const key of sexed) if (!DEX.includes(key)) fail(`${key} has a share of females but isn't a Pokédex entry`)
 if (new Set(sexed).size !== sexed.length) fail('a species has two shares of females')
+
+// Every language says every message, a message taking as many names in each, help and
+// the needs an evolution lacks included
+const [base, ...others] = Object.entries(LOCALES)
+const sameMessages = (lang, ours, theirs, where) => {
+  for (const key of Object.keys(ours)) {
+    if (!(key in theirs)) fail(`${lang} has no message ${where}${key}`)
+    else if (typeof ours[key] === 'function' && theirs[key].length !== ours[key].length) fail(`${lang} message ${where}${key} takes ${theirs[key].length} names, not ${ours[key].length}`)
+  }
+  for (const key of Object.keys(theirs)) if (!(key in ours)) fail(`${lang} has message ${where}${key}, which ${base[0]} hasn't`)
+}
+for (const [lang, messages] of others) {
+  sameMessages(lang, base[1], messages, '')
+  for (const nested of ['unmet', 'help', 'helpGroups']) sameMessages(lang, base[1][nested], messages[nested], nested + '.')
+}
+
+// Every mon, move, item, berry, and type has its French name
+for (const mon of DEX) if (!SPECIES[mon]) fail(`${mon} has no French name`)
+for (const name of Object.keys(MOVE_FX)) if (!MOVES_FR[name]) fail(`move ${name} has no French name`)
+for (const item of ITEMS) if (!ITEMS_FR[item.key]) fail(`${item.key} has no French name`)
+for (const berry of BERRIES) if (!BERRIES_FR[berry.name]) fail(`${berry.name} has no French name`)
+for (const type of Object.keys(TYPE_MONS)) if (!TYPES_FR[type]) fail(`type ${type} has no French name`)
 
 if (problems.length > 0) {
   for (const problem of problems) console.error(problem)

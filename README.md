@@ -150,6 +150,29 @@ Then pick your starter, like `/pokemon charmander`. Bulbasaur, Charmander, Squir
 
 </details>
 
+## Language
+
+The mon speaks English or French. Its `language` option, under `/config`, is `auto` by
+default, which follows Claude Code's own language setting: French when that setting says
+French (`français`, `french`, `fr`), English for anything else. Left at its default, that
+setting gives way to the system's language, read from `LC_ALL`, `LC_MESSAGES` or `LANG` in
+that order: a French locale like `fr_FR.UTF-8` makes the mon speak French. Windows doesn't
+usually name its language in these variables, so there the mon speaks English unless
+Claude Code's setting or the option says otherwise. `en` or `fr` picks one whatever Claude
+Code speaks.
+
+In French every message, the help, and the battle buttons are in French, and the mons,
+moves, items, and types take their official French names: Salamèche, Fouet Lianes, Pierre
+Foudre, Plaque Flamme. Levels read `N. 12`, as in the French games.
+
+Commands work in both languages, whatever the mon speaks. Each verb has a French one, like
+`/pokemon attaque`, `capture`, `utilise`, `évolue`, `soigne`, `sac`, `boîte` or `équipe
+ajoute`, and a mon, a move, or an item can be named in either language, accents or not:
+`/pokemon salamèche`, `/pokemon attaque fouet lianes`, `/pokemon utilise pierre foudre`. A
+nickname stays as you type it. `/pokemon aide` lists the French verbs. A move name both
+languages use for different moves, like Charge, the English Charge and the French Tackle,
+means the one in the mon's language.
+
 ## Requirements
 
 - Claude Code v2.1.287 or later, in the terminal or the Desktop app's Code tab.
@@ -575,7 +598,7 @@ To try a mon without changing the repo, `/pokemon new <mon>` fetches it at runti
 1. Copy the four GIFs from `media/gen<N>/<mon>/` in [vscode-pokemon](https://github.com/jakobhoeg/vscode-pokemon/tree/main/media) into `sprites/<mon>/`: `default_idle_8fps.gif`, `default_walk_8fps.gif`, `shiny_idle_8fps.gif`, and `shiny_walk_8fps.gif`. A mon with no shiny GIFs shows its default ones as shiny.
 2. Run `node scripts/build-frames.mjs`, and add the mon to `NATIONAL` in `hooks/dex.js`.
 3. Give it a moveset in `MOVES` in `hooks/moves.js`. Every mon needs at least one move.
-4. If it evolves, add it to `hooks/evolutions.js`. If its name isn't just the key capitalized, add it to `hooks/names.js`.
+4. If it evolves, add it to `hooks/evolutions.js`. If its name isn't just the key capitalized, add it to `hooks/names.js`. Its French name goes in `hooks/locales/names-fr.js`.
 5. Mark its eyes on every frame in `EYES` in `hooks/eyes.js` (required for gen 1), and check them asleep with `node scripts/preview-sleep.mjs <mon>`.
 6. If its species is genderless or not half female, add it to the lists in `hooks/genders.js`. A sprite for one sex goes in `BASE_FORM` as `<key>_female` or `<key>_male`, and a mon of that sex shows it.
 7. Run `node scripts/check-data.mjs`, then `/reload-plugins`.
@@ -626,7 +649,7 @@ claude --plugin-dir .                            # live-reloading session
 | `hooks/attacks.js` | Attack registry: each move's pose, aim, and frame |
 | `hooks/effects/*.js` | Attack animations, one file per family |
 | `hooks/moves.js` | Each move's effect, and each mon's moveset |
-| `hooks/names.js` | Display names, like `Nidoran♀` and `Mr. Mime` |
+| `hooks/names.js` | Display names, like `Nidoran♀` and `Mr. Mime`, and the mons' and moves' French names |
 | `hooks/levels.js` | The XP curve, and the XP a turn earns |
 | `hooks/evolutions.js` | Gen 1 evolutions, and each mon's start level |
 | `hooks/items.js` | The item bag, what a knocked out foe drops, and the drop popping out of it |
@@ -634,6 +657,10 @@ claude --plugin-dir .                            # live-reloading session
 | `hooks/crew.js` | The party mons out of those balls: lanes, strolling, coming out, and going back in |
 | `hooks/dex.js` | The Pokédex, and how rare each mon is in the wild |
 | `hooks/types.js` | The mons of each type, for the plate a foe drops |
+| `hooks/i18n.js` | The band's language, English or French, picked by the plugin's language option or Claude Code's setting, and `t`, the current language's messages |
+| `hooks/locales/en.js`, `hooks/locales/fr.js` | Every message in English and in French, under the same names, and the French verbs |
+| `hooks/aliases.js` | French commands and mon names read as their English ones |
+| `hooks/locales/names-fr.js` | The French names of the mons, moves, items, berries, and types, from PokéAPI |
 | `hooks/genders.js` | Each species' share of females, a mon's sex, its mark, and the sprite it shows for it |
 | `hooks/wild.js` | A wild mon's visit: walking in, battle, throws, and fleeing |
 | `hooks/zoom.js` | Shrinks the band to its size and to fit a short pane |
